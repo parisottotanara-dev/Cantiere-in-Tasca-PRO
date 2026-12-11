@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+    // Schede (lavori, fatture, dichiarazioni…): users/<utente>/items/<tipo>~<id>
+    match /users/{uid}/items/{doc} {
+      allow read: if mine(uid);
+      allow create, update: if mine(uid)
+        && doc.matches('^(settings|jobs|quotes|todo|bolle|fatture|materials|moves|manut|dico)~[A-Za-z0-9_-]{1,64}$')
+        && request.resource.data.keys().hasOnly(['j', 'ts', 'del'])
+        && request.resource.data.j is string && request.resource.data.j.size() < 1000000
+        && request.resource.data.del is bool
+        && request.resource.data.ts == request.time;
+      allow delete: if false;
+    }
+    // Foto e file allegati, divisi in pezzi: users/<utente>/att/<id>_<n>
+    match /users/{uid}/att/{doc} {
+      allow read, delete: if mine(uid);
+      allow create, update: if mine(uid)
+        && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
+        && request.resource.data.keys().hasOnly(['d', 'n', 'i'])
+        && request.resource.data.d is string && request.resource.data.d.size() <= 700000
+        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 400
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n;
+    }
+  }
+}

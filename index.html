@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<!-- Sicurezza: la pagina carica programmi solo da qui e dai servizi Google dell'account (niente codice infilato nei testi) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com; connect-src 'self' data: blob: https://*.googleapis.com https://apis.google.com https://cantiere-in-tasca.firebaseapp.com http://127.0.0.1:8085 http://127.0.0.1:9099; img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://cantiere-in-tasca.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cantiere in Tasca PRO</title>
+<meta name="description" content="Agenda, preventivi, bolle, fatture e conti per imprese edili con squadre">
+<meta name="theme-color" content="#0b63ce">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cantiere PRO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="back" class="iconbtn" data-a="back" hidden aria-label="Indietro">
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <h1 id="title">Agenda</h1>
+</header>
+
+<main id="main"></main>
+
+<button id="fab" data-a="fab" aria-label="Aggiungi">
+  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<nav id="tabs">
+  <button class="tab" data-a="tab" data-id="agenda">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Agenda</span>
+  </button>
+  <button class="tab" data-a="tab" data-id="lavori">
+    <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.3 5.3l-5.6 5.6a1.8 1.8 0 0 0 2.6 2.6l5.6-5.6a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Lavori</span>
+  </button>
+  <button class="tab" data-a="tab" data-id="soldi">
+    <svg viewBox="0 0 24 24"><path d="M17.5 6.5A7 7 0 1 0 17.5 17.5M4 10.5h9M4 13.5h9"/></svg><span>Contabilità</span>
+  </button>
+  <button class="tab" data-a="tab" data-id="materiali">
+    <svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Materiali</span>
+  </button>
+  <button class="tab" data-a="tab" data-id="riepilogo">
+    <svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></svg><span>Riepilogo</span>
+  </button>
+</nav>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<script src="team.js"></script>
+<script src="app.js"></script>
+<script src="preventivi.js"></script>
+<script src="promemoria.js"></script>
+<script src="dacomprare.js"></script>
+<script src="bolle.js"></script>
+<script src="fatture.js"></script>
+<script src="firebase-config.js"></script>
+<script src="sync.js"></script>
+<script src="trades.js"></script>
+<script src="welcome.js"></script>
+<script src="photos.js"></script>
+<script src="cantieri.js"></script>
+<script src="manut.js"></script>
+<script src="dico.js"></script>
+</body>
+</html>

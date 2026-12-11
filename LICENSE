@@ -1,0 +1,13 @@
+Cantiere in Tasca PRO
+Copyright (c) 2026 parisottotanara-dev. Tutti i diritti riservati.
+
+Il codice, la grafica e i testi di questa applicazione sono protetti dal diritto d'autore.
+Non è concesso copiarli, modificarli, distribuirli, pubblicarli o usarli per altri prodotti
+o servizi, in tutto o in parte, senza il permesso scritto del titolare.
+Il fatto che il codice sia visibile online non dà alcun diritto di usarlo.
+
+All rights reserved. No permission is granted to copy, modify, distribute or use this
+software, in whole or in part, without the prior written consent of the copyright holder.
+
+Fanno eccezione le librerie nella cartella vendor/, che restano sotto le loro licenze
+(jsPDF e pdf-lib: MIT; Firebase JS SDK: Apache 2.0), indicate nei rispettivi file.
