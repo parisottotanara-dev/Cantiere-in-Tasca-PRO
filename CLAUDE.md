@@ -1,0 +1,43 @@
+# Cantiere in Tasca PRO: istruzioni per Claude
+
+## Chi e cosa
+- Il titolare del progetto **non è un programmatore**: rispondi sempre in **italiano semplice**, senza gergo tecnico. Fai i passaggi tecnici da solo e dagli solo quelli che può fare lui (console, GitHub dal browser).
+- App web (PWA) per **imprese edili con più persone**: titolare, amministrazione, responsabili di cantiere, operai.
+- È nata come copia di **Cantiere in Tasca v10** (app per artigiani singoli, repo `parisottotanara-dev/Cantiere-in-tasca`, che ha una sua chat a parte: **non toccarla da qui**). Grafica e struttura devono restare identiche a quella.
+- Online: https://parisottotanara-dev.github.io/Cantiere-in-Tasca-PRO/ (GitHub Pages dal branch `main`, cartella root, nessun workflow).
+
+## Come lavorare
+- **Ogni aggiornamento**: aumenta insieme `version.txt`, `APP_VERSION` in `app.js` e `CACHE` in `sw.js` (`citpro-vN`). Vedi AGGIORNARE.md.
+- Commit come `parisottotanara-dev`, con la stessa email dei commit precedenti (`git log -1 --format=%ae`). **Non scrivere l'email in nessun file.** Nessun nome di modello nei commit o nel codice.
+- Si lavora e si pubblica direttamente su `main` (niente pull request). Push: `git -c push.negotiate=true push -q origin main`; un avviso "repository moved" o "push negotiation failed" non vuol dire che non sia andato. Controlla con `git ls-remote origin main`.
+- Controllo della pubblicazione: `gh api "repos/parisottotanara-dev/Cantiere-in-Tasca-PRO/actions/runs?per_page=1" --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
+- Dalla sandbox il sito pubblicato **non si apre** (proxy), e nemmeno `apis.google.com`: prova in locale con `python3 -m http.server 8805` e Playwright (già installato).
+- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `44 OK, 0 KO` (aggiorna/aggiungi prove quando cambi i permessi).
+- Nomi delle memorie propri della PRO (stesso dominio delle altre app): `citpro.data.v1`, `citpro.where`, `citpro.me`, IndexedDB `cantiere-pro`, cache `citpro-…`. Non usare mai i nomi `cit.…` dell'app base.
+
+## Com'è fatta
+- JS senza framework: `db` globale, `save()`, `render()`, azioni nell'oggetto `A` richiamate con `data-a`/`data-id`, fogli con `openSheet()`, conferme con `askConfirm()`, testo sempre passato da `esc()`.
+- **`team.js`** (caricato prima di `app.js`): squadra e permessi.
+  - Dati in `db.settings.team` = `{ roles: [{id, name, p:{area: livello}}], members: [{id, name, phone, email, role, active, p?: eccezioni}] }`. Il titolare (`role: 'titolare'`) vede e fa tutto.
+  - Permessi a livelli in `PERM_AREAS` (vede, lavori, clienti, prezzi, preventivi, bolle, materiali, fatture, conti, manut, dico); ruoli di partenza in `ROLE_DEFAULTS` (tabella nel README).
+  - Funzioni: `me()`, `isBoss()`, `lvl(area)`, `can(area, livello)`, `seePrices()`, `seeClient()`, `seeJob(j)`, `myJobs()`.
+  - Lavori: `j.boss` (responsabile), `j.crew` (squadra), `j.by` (chi l'ha creato).
+  - Ogni tocco passa da `permGuard(azione, id)` (tabella `ACT_PERM`): **ogni nuova azione va aggiunta lì** se non deve essere per tutti.
+  - "Vedi l'app come…": il titolare impersona una persona (salvato in localStorage `citpro.me`); banner giallo "Anteprima" con "Torna al titolare".
+- I permessi sono applicati in: schede in basso, agenda, elenchi lavori/materiali/bolle/da ordinare, promemoria, pagina del lavoro, moduli (campi nascosti ma conservati), menu "+", riepilogo (per chi non è titolare diventa "Profilo").
+
+## Stato e decisioni prese
+- **Fase 1 (fatta)**: tutto sul telefono del titolare, **account spento** (`FB_CONFIG = null` in `firebase-config.js`), così i dati non finiscono in quelli dell'app base (stesso progetto Firebase `cantiere-in-tasca`).
+- Il responsabile di cantiere di base **non vede i preventivi** (contengono prezzi e lui di base i prezzi non li vede); il titolare può attivarli.
+- **Problema noto da risolvere prima dell'account**: la regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**; nell'app base è stata tolta (v11). Qui c'è ancora: va sistemata (o tolta) prima di riaccendere l'account, e l'accesso con Google va fatto provare al titolare sul telefono.
+
+## Prossimi passi (da concordare col titolare)
+1. **Account aziendale**: dati dell'impresa condivisi in `companies/{id}/…`, inviti via email, ognuno entra dal suo telefono; regole Firestore che fanno rispettare i permessi anche dal server (per esempio prezzi in documenti separati che l'operaio non può leggere). Il titolare dovrà pubblicare le nuove regole nella console Firebase.
+2. Ore per persona (foglio presenze), approvate dal responsabile.
+3. Registro "chi ha fatto cosa".
+- Posizione degli operai: niente GPS automatico (Statuto dei lavoratori, art. 4); al massimo "sono arrivato" premuto da loro.
+
+## In pausa (non riprendere se non lo chiede il titolare)
+- Pagamenti, privacy e condizioni d'uso (venditore: il titolare come persona, senza P.IVA per ora; prezzo e durata non decisi).
+- Spazio per le foto (piano Blaze di Firebase).
+- Verifica del marchio.
