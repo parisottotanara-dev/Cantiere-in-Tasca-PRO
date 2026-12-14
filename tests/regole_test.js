@@ -31,32 +31,47 @@ const LV = {
     nonVerif = who('uNV', 'nv@x.it', false);
 
   // ---------- Nascita dell'impresa ----------
-  await t('chi ha email non verificata non apre un\'impresa', assertFails(setDoc(doc(nonVerif, 'companies/zz'), { name: 'A', owner: 'uNV', created: serverTimestamp() })));
   await t('non si apre un\'impresa a nome di un altro', assertFails(setDoc(doc(estraneo, 'companies/zz'), { name: 'A', owner: 'uBoss', created: serverTimestamp() })));
   {
     const b = writeBatch(boss);
     b.set(doc(boss, 'companies', C), { name: 'Edil Rossi', owner: 'uBoss', created: serverTimestamp() });
-    b.set(doc(boss, 'companies', C, 'members', 'uBoss'), { uid: 'uBoss', mid: 'titolare', name: 'Titolare', email: 'boss@x.it', role: 'titolare', lv: {}, active: true });
+    b.set(doc(boss, 'companies', C, 'members', 'uBoss'), { uid: 'uBoss', mid: 'titolare', name: 'Titolare', email: 'boss@x.it', role: 'titolare', lv: {}, active: true, code: '' });
     await t('il titolare apre l\'impresa e si registra in un colpo solo', assertSucceeds(b.commit()));
   }
   await t('nessuno ruba l\'impresa cambiando il titolare', assertFails(updateDoc(doc(boss, 'companies', C), { owner: 'uX' })));
-  await t('un estraneo non si autoregistra come titolare', assertFails(setDoc(doc(estraneo, 'companies', C, 'members', 'uX'), { uid: 'uX', mid: 'titolare', name: 'X', email: 'x@x.it', role: 'titolare', lv: {}, active: true })));
+  await t('un estraneo non si autoregistra come titolare', assertFails(setDoc(doc(estraneo, 'companies', C, 'members', 'uX'), { uid: 'uX', mid: 'titolare', name: 'X', email: 'x@x.it', role: 'titolare', lv: {}, active: true, code: '' })));
 
-  // ---------- Inviti ----------
-  const inv = (mid, name, email, role, lv) => ({ mid, name, email, role, lv });
-  await t('il titolare invita l\'amministrazione', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', 'amm@x.it'), inv('amm', 'Giulia', 'amm@x.it', 'amministrazione', LV.amm))));
-  await t('il titolare invita il responsabile', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', 'capo@x.it'), inv('capo', 'Marco', 'capo@x.it', 'capocantiere', LV.capo))));
-  await t('il titolare invita l\'operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', 'op@x.it'), inv('op1', 'Luca', 'op@x.it', 'operaio', LV.op))));
-  await t('il titolare invita un secondo operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', 'op2@x.it'), inv('op2', 'Paolo', 'op2@x.it', 'operaio', LV.op))));
-  await t('l\'operaio non si fa inviti da solo', assertFails(setDoc(doc(op, 'companies', C, 'invites', 'x@x.it'), inv('x', 'X', 'x@x.it', 'operaio', LV.amm))));
-  await t('l\'invitato trova il suo invito', assertSucceeds(getDocs(query(collectionGroup(op, 'invites'), where('email', '==', 'op@x.it')))));
-  await t('non si leggono gli inviti degli altri', assertFails(getDocs(query(collectionGroup(op, 'invites'), where('email', '==', 'amm@x.it')))));
-  await t('l\'operaio non accetta con più permessi di quelli dati', assertFails(setDoc(doc(op, 'companies', C, 'members', 'uOp'), { uid: 'uOp', mid: 'op1', name: 'Luca', email: 'op@x.it', role: 'operaio', lv: LV.amm, active: true })));
-  await t('un estraneo non entra senza invito', assertFails(setDoc(doc(estraneo, 'companies', C, 'members', 'uX'), { uid: 'uX', mid: 'op1', name: 'Luca', email: 'x@x.it', role: 'operaio', lv: LV.op, active: true })));
-  for (const [db, uid, mid, name, email, role, lv] of [[amm, 'uAmm', 'amm', 'Giulia', 'amm@x.it', 'amministrazione', LV.amm], [capo, 'uCapo', 'capo', 'Marco', 'capo@x.it', 'capocantiere', LV.capo], [op, 'uOp', 'op1', 'Luca', 'op@x.it', 'operaio', LV.op], [op2, 'uOp2', 'op2', 'Paolo', 'op2@x.it', 'operaio', LV.op]]) {
-    await t(`${name} accetta l'invito`, assertSucceeds(setDoc(doc(db, 'companies', C, 'members', uid), { uid, mid, name, email, role, lv, active: true })));
-    await t(`${name} toglie l'invito usato`, assertSucceeds(deleteDoc(doc(db, 'companies', C, 'invites', email))));
+  // ---------- Inviti con codice (link su WhatsApp) ----------
+  const { Timestamp } = require('firebase/firestore');
+  const fra7 = Timestamp.fromMillis(Date.now() + 7 * 864e5), ieri = Timestamp.fromMillis(Date.now() - 864e5);
+  const inv = (mid, name, role, lv, exp = fra7) => ({ mid, name, role, lv, exp });
+  const K = { amm: 'AmmCodiceSegreto12345', capo: 'CapoCodiceSegreto1234', op: 'OpCodiceSegreto123456', op2: 'Op2CodiceSegreto12345', vecchio: 'VecchioCodiceScaduto1' };
+  await t('il titolare crea il codice per l\'amministrazione', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.amm), inv('amm', 'Giulia', 'amministrazione', LV.amm))));
+  await t('il titolare crea il codice per il responsabile', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.capo), inv('capo', 'Marco', 'capocantiere', LV.capo))));
+  await t('il titolare crea il codice per l\'operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.op), inv('op1', 'Luca', 'operaio', LV.op))));
+  await t('il titolare crea il codice per un secondo operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.op2), inv('op2', 'Paolo', 'operaio', LV.op))));
+  await t('il titolare crea un codice già scaduto (prova)', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.vecchio), inv('op3', 'Ugo', 'operaio', LV.op, ieri))));
+  await t('codici corti (facili da indovinare) rifiutati', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'abc123'), inv('op3', 'Ugo', 'operaio', LV.op))));
+  await t('nessun codice per diventare titolare', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'TitolareCodice1234567'), inv('titolare', 'X', 'titolare', {}))));
+  await t('l\'operaio non si crea codici da solo', assertFails(setDoc(doc(op, 'companies', C, 'invites', 'FalsoCodice123456789'), inv('x', 'X', 'operaio', LV.amm))));
+  await t('chi ha il link apre l\'invito', assertSucceeds(getDoc(doc(op, 'companies', C, 'invites', K.op))));
+  await t('nessuno vede l\'elenco dei codici', assertFails(getDocs(collection(estraneo, 'companies', C, 'invites'))));
+  const join = (db, uid, code, mid, name, role, lv, email = '') => {
+    const b = writeBatch(db);
+    b.set(doc(db, 'companies', C, 'members', uid), { uid, mid, name, email, role, lv, active: true, code });
+    b.delete(doc(db, 'companies', C, 'invites', code));
+    return b.commit();
+  };
+  await t('l\'operaio non entra con più permessi di quelli dati', assertFails(join(op, 'uOp', K.op, 'op1', 'Luca', 'operaio', LV.amm)));
+  await t('non si entra senza cancellare il codice (così non si riusa)', assertFails(setDoc(doc(op, 'companies', C, 'members', 'uOp'), { uid: 'uOp', mid: 'op1', name: 'Luca', email: '', role: 'operaio', lv: LV.op, active: true, code: K.op })));
+  await t('non si entra con un codice inventato', assertFails(join(estraneo, 'uX', 'CodiceInventato123456', 'op1', 'Luca', 'operaio', LV.op)));
+  await t('non si entra con un codice scaduto', assertFails(join(estraneo, 'uX', K.vecchio, 'op3', 'Ugo', 'operaio', LV.op)));
+  await t('un estraneo non cancella i codici', assertFails(deleteDoc(doc(estraneo, 'companies', C, 'invites', K.op2))));
+  for (const [db, uid, code, mid, name, role, lv] of [[amm, 'uAmm', K.amm, 'amm', 'Giulia', 'amministrazione', LV.amm], [capo, 'uCapo', K.capo, 'capo', 'Marco', 'capocantiere', LV.capo], [op, 'uOp', K.op, 'op1', 'Luca', 'operaio', LV.op], [op2, 'uOp2', K.op2, 'op2', 'Paolo', 'operaio', LV.op]]) {
+    await t(`${name} entra con il suo codice`, assertSucceeds(join(db, uid, code, mid, name, role, lv)));
   }
+  await t('lo stesso codice non vale una seconda volta', assertFails(join(estraneo, 'uX', K.op, 'op1', 'Luca', 'operaio', LV.op)));
+  await t('chi ha email non verificata può comunque aprire un\'impresa', assertSucceeds(setDoc(doc(nonVerif, 'companies/zz'), { name: 'A', owner: 'uNV', created: serverTimestamp() })));
   await t('all\'accesso ognuno trova la sua impresa', assertSucceeds(getDocs(query(collectionGroup(op, 'members'), where('uid', '==', 'uOp')))));
   await t('l\'operaio non si alza i permessi', assertFails(updateDoc(doc(op, 'companies', C, 'members', 'uOp'), { lv: LV.amm })));
   await t('l\'operaio non vede i permessi degli altri', assertFails(getDoc(doc(op, 'companies', C, 'members', 'uAmm'))));

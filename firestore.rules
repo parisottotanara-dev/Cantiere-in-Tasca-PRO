@@ -9,11 +9,15 @@ service cloud.firestore {
 
     /* =================== Impresa condivisa ===================
        companies/{cid}                  scheda dell'impresa: { name, owner (uid del titolare), created }
-       companies/{cid}/members/{uid}    una persona che è entrata: { uid, mid, name, email, role, lv, active }
+       companies/{cid}/members/{uid}    una persona che è entrata: { uid, mid, name, email, role, lv, active, code }
                                         mid = il suo id nella squadra dell'app (team.members[].id)
                                         lv  = i suoi permessi già calcolati (ruolo + eccezioni), es. {prezzi: 0, bolle: 2}
                                         Li scrive solo il titolare (lo fa l'app quando cambia la squadra).
-       companies/{cid}/invites/{email}  invito per email, creato dal titolare: { mid, name, email, role, lv }
+       companies/{cid}/invites/{code}   invito creato dal titolare: { mid, name, role, lv, exp }
+                                        code = codice segreto lungo (almeno 20 lettere e numeri a caso), che
+                                        il titolare manda con un link, per esempio su WhatsApp. Chi apre il
+                                        link ed entra (con Google o email) diventa quella persona della squadra.
+                                        Vale una volta sola e fino alla scadenza (exp).
        companies/{cid}/<tipo>/{id}      le schede, una raccolta per tipo: { j, ts, del, crew, by }
                                         j    = la scheda (testo JSON)
                                         crew = id squadra (mid) di chi la può vedere se vede "solo i suoi
@@ -98,8 +102,8 @@ service cloud.firestore {
 
     match /companies/{cid} {
       allow read: if active(cid);
-      // chiunque abbia un accesso verificato può aprire la sua impresa (ne diventa il titolare)
-      allow create: if signed() && request.auth.token.email_verified == true
+      // chiunque abbia un accesso può aprire la sua impresa (ne diventa il titolare)
+      allow create: if signed()
         && request.resource.data.keys().hasOnly(['name', 'owner', 'created'])
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
@@ -127,38 +131,44 @@ service cloud.firestore {
           || (uid == request.auth.uid && accepting(cid)));
         function validMember(uid) {
           let d = request.resource.data;
-          return d.keys().hasOnly(['uid', 'mid', 'name', 'email', 'role', 'lv', 'active'])
+          return d.keys().hasOnly(['uid', 'mid', 'name', 'email', 'role', 'lv', 'active', 'code'])
+            && d.code is string && d.code.size() <= 64
             && d.uid == uid && d.mid is string && d.mid.size() <= 64
             && d.name is string && d.name.size() <= 200
             && d.email is string && d.email.size() <= 200
             && d.role is string && d.role.size() <= 64
             && d.lv is map && d.active is bool;
         }
+        // accetta l'invito: copia esattamente quello che ha deciso il titolare e, nello stesso invio,
+        // cancella l'invito, così nessun altro lo può riusare
         function accepting(cid) {
-          let email = request.auth.token.email;
-          let inv = get(/databases/$(database)/documents/companies/$(cid)/invites/$(email)).data;
           let d = request.resource.data;
-          return request.auth.token.email_verified == true
-            && exists(/databases/$(database)/documents/companies/$(cid)/invites/$(email))
+          let invPath = /databases/$(database)/documents/companies/$(cid)/invites/$(d.code);
+          let inv = get(invPath).data;
+          return d.code is string && d.code.size() >= 20
+            && exists(invPath) && !existsAfter(invPath)
+            && request.time < inv.exp
             && d.mid == inv.mid && d.name == inv.name && d.role == inv.role && d.lv == inv.lv
-            && d.email == email && d.active == true && inv.mid != 'titolare';
+            && d.active == true && inv.mid != 'titolare';
         }
       }
 
-      // ----- Inviti (per email) -----
-      match /invites/{email} {
-        allow read: if isOwner(cid) || mineInvite(email);
+      // ----- Inviti con codice (da mandare con un link) -----
+      match /invites/{code} {
+        // si apre solo conoscendo il codice; l'elenco lo vede solo il titolare
+        allow get: if signed() && (isOwner(cid) || code.size() >= 20);
+        allow list: if isOwner(cid);
         allow create, update: if isOwner(cid)
-          && request.resource.data.keys().hasOnly(['mid', 'name', 'email', 'role', 'lv'])
-          && request.resource.data.email == email && email.matches('^[^A-Z/]{3,200}$')
+          && code.matches('^[A-Za-z0-9]{20,64}$')
+          && request.resource.data.keys().hasOnly(['mid', 'name', 'role', 'lv', 'exp'])
           && request.resource.data.mid is string && request.resource.data.mid != 'titolare'
-          && request.resource.data.name is string && request.resource.data.role is string
-          && request.resource.data.lv is map;
-        // il titolare lo ritira, oppure l'invitato lo toglie dopo averlo accettato
-        allow delete: if isOwner(cid) || mineInvite(email);
-        function mineInvite(email) {
-          return signed() && request.auth.token.email_verified == true && request.auth.token.email == email;
-        }
+          && request.resource.data.name is string && request.resource.data.name.size() <= 200
+          && request.resource.data.role is string && request.resource.data.role.size() <= 64
+          && request.resource.data.lv is map
+          && request.resource.data.exp is timestamp;
+        // il titolare lo ritira; chi lo accetta lo cancella nello stesso invio in cui entra
+        allow delete: if isOwner(cid)
+          || (signed() && getAfter(/databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid)).data.code == code);
       }
 
       // ----- Foto e allegati a pezzi -----
@@ -184,13 +194,9 @@ service cloud.firestore {
       }
     }
 
-    // Per trovare la propria impresa all'accesso, e gli inviti ricevuti
+    // Per trovare la propria impresa all'accesso
     match /{path=**}/members/{uid} {
       allow read: if signed() && resource.data.uid == request.auth.uid;
-    }
-    match /{path=**}/invites/{email} {
-      allow read: if signed() && request.auth.token.email_verified == true
-        && resource.data.email == request.auth.token.email;
     }
   }
 }
