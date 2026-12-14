@@ -29,7 +29,7 @@
 ## Stato e decisioni prese
 - **Fase 1 (fatta)**: tutto sul telefono del titolare, **account spento** (`FB_CONFIG = null` in `firebase-config.js`), così i dati non finiscono in quelli dell'app base (stesso progetto Firebase `cantiere-in-tasca`).
 - Il responsabile di cantiere di base **non vede i preventivi** (contengono prezzi e lui di base i prezzi non li vede); il titolare può attivarli.
-- **Problema noto da risolvere prima dell'account**: la regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**; nell'app base è stata tolta (v11). Qui c'è ancora: va sistemata (o tolta) prima di riaccendere l'account, e l'accesso con Google va fatto provare al titolare sul telefono.
+- La regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**: tolta nella v2, come nell'app base (v11). Quando si riaccende l'account, l'accesso con Google va comunque fatto provare al titolare sul telefono.
 
 ## Prossimi passi (da concordare col titolare)
 1. **Account aziendale**: dati dell'impresa condivisi in `companies/{id}/…`, inviti via email, ognuno entra dal suo telefono; regole Firestore che fanno rispettare i permessi anche dal server (per esempio prezzi in documenti separati che l'operaio non può leggere). Il titolare dovrà pubblicare le nuove regole nella console Firebase.

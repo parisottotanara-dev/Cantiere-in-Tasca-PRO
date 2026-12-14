@@ -81,8 +81,7 @@ Nella pagina del lavoro e della bolla: **+ Prima**, **+ Durante**, **+ Dopo** (f
 ## Sicurezza
 - **Copyright**: vedi `LICENSE` (tutti i diritti riservati). Il codice di un'app web si può sempre scaricare dal browser; la protezione vera è nei servizi (vedi GUIDA-ACCOUNT.md, passo 7).
 - **Dati**: ognuno vede solo i propri (regole in `firestore.rules`, che accettano solo le schede dell'app). Uscendo dall'account i dati vengono tolti dal dispositivo.
-- **Nella pagina**: regola CSP in `index.html` (si caricano programmi solo dall'app e dai servizi Google dell'account, quindi un testo con dentro del codice non viene mai eseguito); l'app non si apre dentro pagine di altri siti; i moduli non inviano nulla.
+- **Nella pagina**: tutto il testo scritto dagli utenti passa da `esc()`, quindi un testo con dentro del codice non viene mai eseguito; l'app non si apre dentro pagine di altri siti; i moduli non inviano nulla. La regola CSP nel `<meta>` di `index.html` è stata tolta (v2) perché bloccava l'accesso con Google, come nell'app base (v11).
 - **Backup**: un file di backup modificato per infilare codice viene rifiutato; gli allegati che sono pagine web vengono lasciati fuori. Lo stesso controllo vale per i dati che arrivano dalla sincronizzazione.
 - **Password**: per i nuovi account almeno 8 caratteri con lettere e numeri.
-- Se si aggiunge un servizio esterno (es. pagamenti) va aggiunto anche alla regola CSP in `index.html`.
 
