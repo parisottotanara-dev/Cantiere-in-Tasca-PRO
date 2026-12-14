@@ -127,8 +127,7 @@ const LV = {
   await t('un estraneo non vede niente dell\'impresa', assertFails(getDoc(doc(estraneo, 'companies', C, 'jobs/j1'))));
   await t('un estraneo non vede l\'impresa', assertFails(getDoc(doc(estraneo, 'companies', C))));
   await t('senza accesso non si vede niente', assertFails(getDoc(doc(anon, 'companies', C, 'settings/team'))));
-  await t('l\'impresa non tocca i dati dell\'app per artigiani', assertFails(getDoc(doc(boss, 'users/uAltro/items/jobs~1'))));
-  await t('l\'app per artigiani funziona come prima', assertSucceeds(setDoc(doc(estraneo, 'users/uX/items/jobs~1'), { j: '{}', ts: serverTimestamp(), del: false })));
+  await t('fuori dalle imprese è tutto chiuso', assertFails(setDoc(doc(estraneo, 'users/uX/items/jobs~1'), { j: '{}', ts: serverTimestamp(), del: false })));
   await t('il titolare sospende l\'operaio', assertSucceeds(updateDoc(doc(boss, 'companies', C, 'members', 'uOp'), { active: false })));
   await t('l\'operaio sospeso non vede più niente', assertFails(getDoc(doc(op, 'companies', C, 'jobs/j1'))));
   await t('il titolare toglie il secondo operaio', assertSucceeds(deleteDoc(doc(boss, 'companies', C, 'members', 'uOp2'))));

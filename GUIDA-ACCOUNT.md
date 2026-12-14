@@ -1,6 +1,6 @@
 # Attivare "Account e sincronizzazione"
 
-> **PRO, fase 1:** l'account è spento (vedi README). Questa guida servirà per la fase 2, quando ci sarà l'account aziendale (con regole del database nuove, per le imprese).
+> **PRO:** l'account è ancora spento (vedi README). La PRO usa un **progetto Firebase tutto suo**, separato da quello dell'app per artigiani (deciso il 14/12/2026): così i dati delle imprese e quelli degli artigiani non si mescolano mai, e un errore da una parte non blocca l'altra. Si può usare lo stesso account Google.
 
 Serve una volta sola, circa 10 minuti, **dal computer**, con **l'account Google di chi gestisce l'app**
 (meglio un account dedicato all'attività: lì staranno i dati di tutti gli utenti). È gratis: non serve inserire carte di credito.
@@ -9,7 +9,7 @@ Se a un certo punto la console propone un piano a pagamento ("Blaze") o una prov
 ## 1. Creare il progetto
 1. Apri **console.firebase.google.com** ed entra con l'account Google del titolare.
 2. Tocca **Crea un progetto** (o "Inizia con un progetto Firebase").
-3. Nome: `cantiere-in-tasca` → Continua.
+3. Nome: `cantiere-in-tasca-pro` → Continua. (**Non** usare il progetto `cantiere-in-tasca`, che è quello dell'app per artigiani.)
 4. Gemini e **Google Analytics: disattivali** (non servono) → **Crea progetto** → Continua.
 
 ## 2. Accesso con email e con Google
@@ -27,9 +27,7 @@ Se a un certo punto la console propone un piano a pagamento ("Blaze") o una prov
 4. Scegli **Avvia in modalità di produzione** → Crea.
 5. Apri la scheda **Regole**, cancella tutto e incolla **tutto il contenuto del file `firestore.rules`**
    (su GitHub: apri il file, tasto "Copia" in alto a destra), poi **Pubblica**.
-   Il file contiene sia le regole dell'app per artigiani (`users/…`) sia quelle delle imprese (`companies/…`):
-   così, se il progetto Firebase è lo stesso, l'app per artigiani continua a funzionare.
-Vuol dire: ognuno legge e scrive solo i propri dati, nessun altro può vederli; e si possono salvare solo le schede dell'app (niente file estranei, niente documenti giganti, niente date false), così nessuno può usare il database per altro.
+Vuol dire: ogni impresa vede solo i suoi dati; dentro l'impresa ognuno legge e scrive solo quello che il titolare gli permette (per esempio l'operaio non può leggere prezzi e clienti, nemmeno "smontando" l'app); e si possono salvare solo le schede dell'app, così nessuno può usare il database per altro.
 
 ## 4. Collegare l'app
 1. In alto a sinistra, ingranaggio ⚙️ → **Impostazioni progetto**.
