@@ -13,10 +13,20 @@ function trialLeft() {
 }
 const trialActive = () => accountsOn() && !signedIn() && db.settings.trialStart && trialLeft() > 0;
 const isLocked = () => accountsOn() && !signedIn() && !!db.settings.trialStart && trialLeft() <= 0;
-const needsWelcome = () => !db.settings.trade || (!signedIn() && !db.settings.trialStart);
+const hasInvite = () => typeof coPendingInvite === 'function' && !!coPendingInvite();
+// con l'account il mestiere arriva dall'impresa; chi ha aperto un invito vede subito "Entra"
+const needsWelcome = () => !signedIn() && (hasInvite() || !db.settings.trade || !db.settings.trialStart);
 
 let W = { step: null };
 function welcomeHTML() {
+  if (hasInvite() && accountsOn()) return `<div class="wel-in">
+      <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
+      <h2>Ti hanno invitato nella squadra</h2>
+      <p class="muted">Entra con Google o con la tua email: ti colleghi all'impresa con il ruolo che ha scelto il titolare. L'invito vale una volta sola.</p>
+      <button type="button" class="btn solid full big" data-w="google">Entra con Google</button>
+      <button type="button" class="btn full big" data-w="email">Entra con email</button>
+      <p class="small muted" style="margin:6px 0 0">Con email: la prima volta tocca "Crea un nuovo account" e scegli una password.</p>
+      <button type="button" class="link small wel-bk" data-w="noinvite">Non è per me: lascia perdere l'invito</button></div>`;
   if (W.step !== 'start' || !db.settings.trade) return `<div class="wel-in">
       <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
       <p class="muted">Agenda, preventivi, bolle, fatture e conti per chi lavora nell'edilizia.</p>
@@ -46,7 +56,7 @@ function showWelcome() {
     document.body.appendChild(el);
   }
   el.innerHTML = welcomeHTML();
-  if (W.step === 'start' && accountsOn()) syInit().catch(() => {}); // così "Continua con Google" apre subito la finestra
+  if ((W.step === 'start' || hasInvite()) && accountsOn()) syInit().catch(() => {}); // così "Continua con Google" apre subito la finestra
 }
 function hideWelcome() { const el = document.getElementById('welcome'); if (el) el.remove(); W.step = null; }
 function welcomeClick(e) {
@@ -59,6 +69,7 @@ function welcomeClick(e) {
   else if (w === 'email') syEmailForm();
   else if (w === 'trial') { db.settings.trialStart = Date.now(); save(); hideWelcome(); render(); if (accountsOn()) toast(`Prova gratuita: ${TRIAL_DAYS} giorni`); }
   else if (w === 'backup') $('#importFile').click();
+  else if (w === 'noinvite') { coClearInvite(); W.step = null; showWelcome(); }
 }
 /** Chiamata da render(): mostra o toglie il benvenuto */
 function welcomeCheck() {

@@ -15,3 +15,8 @@ window.FB_CONFIG_BASE = {
    titolare, ufficio, capicantiere e operai). Così i dati della PRO non finiscono mai in quelli
    dell'app per artigiani singoli, che usa lo stesso servizio. */
 window.FB_CONFIG = null;
+/* Solo per le prove sul computer (indirizzo localhost): simulatore di Firebase al posto del servizio vero. */
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('citpro.emu')) {
+  window.FB_CONFIG = { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-pro' };
+  window.FB_EMU = true;
+}

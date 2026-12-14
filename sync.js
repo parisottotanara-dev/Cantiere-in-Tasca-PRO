@@ -1,38 +1,57 @@
-/* ================= Account e sincronizzazione =================
-   Facoltativa: senza account l'app funziona come sempre, con i dati solo sul telefono.
-   Con l'account (Google oppure email e password) gli stessi dati sono su tutti i dispositivi.
+/* ================= Account dell'impresa e sincronizzazione (Cantiere in Tasca PRO) =================
+   Facoltativo: senza account l'app funziona come sempre, con i dati solo sul telefono.
+   Con l'account i dati sono quelli dell'IMPRESA, condivisi tra le persone della squadra,
+   e ognuno riceve solo quello che il suo ruolo gli permette di vedere.
 
    Come funziona
-   - Il servizio online è Firebase (di Google), creato a nome del titolare: vedi GUIDA-ACCOUNT.md.
-     Le sue impostazioni stanno in firebase-config.js. Se mancano, la sezione Account non compare.
-   - Ogni scheda (lavoro, preventivo, bolla, fattura, materiale, movimento, nota "Da ordinare")
-     è un documento online: users/<utente>/items/<tipo>~<id>. L'intestazione documenti e le
-     impostazioni dei promemoria sono il documento "settings~main". Le foto allegate stanno in
-     users/<utente>/att/<id>_<n>, divise in pezzi.
-   - L'app continua a salvare tutto sul telefono come prima. Dopo ogni salvataggio confronta le
-     schede con l'ultima versione inviata (un'impronta per scheda) e manda solo quelle cambiate.
-     Senza rete le modifiche restano in attesa e partono appena torna la connessione, anche se
-     nel frattempo l'app è stata chiusa (al riavvio il confronto le ritrova).
-   - Le modifiche fatte sugli altri dispositivi arrivano da sole (ascolto in tempo reale).
-   - Se la stessa scheda è stata cambiata su due dispositivi (per esempio uno era senza rete),
-     l'invio se ne accorge (confronta la versione online con l'ultima che conosceva) e unisce le
-     modifiche campo per campo, partendo dall'ultima versione comune salvata sul telefono: le foto
-     aggiunte di qua e le note scritte di là restano tutte e due. Solo se lo stesso campo è stato
-     cambiato in modo diverso vince questo dispositivo. Una dichiarazione emessa o una fattura con
-     il numero vince sempre su una bozza, così un documento già consegnato non torna indietro.
-   - Una scheda eliminata diventa un "segnaposto eliminato" online, così sparisce anche altrove.
-   - Al primo accesso, se telefono e account hanno dati diversi, l'app chiede cosa fare.
-     Prima salva da sola una copia dei dati del telefono (ripristinabile dalla sezione Account). */
+   - Il servizio online è Firebase, in un progetto SOLO della PRO (vedi GUIDA-ACCOUNT.md e
+     firebase-config.js). Le regole di sicurezza (firestore.rules) fanno rispettare i permessi
+     anche dal server: un operaio non può leggere i prezzi nemmeno "smontando" l'app.
+   - companies/<impresa>: scheda dell'impresa (nome, titolare).
+     companies/<impresa>/members/<accesso>: chi è entrato, con il suo ruolo e i permessi (lv)
+     calcolati dall'app del titolare. companies/<impresa>/invites/<codice>: inviti.
+   - Ogni scheda è un documento companies/<impresa>/<tipo>/<id> = { j, ts, del, crew, by }.
+     I prezzi e i dati dei clienti stanno in documenti a parte (jobs_p, jobs_c, materials_p,
+     bolle_p): chi non ha il permesso non li riceve proprio. "crew" dice chi vede la scheda se
+     vede "solo i suoi lavori" (responsabile, squadra, chi l'ha creata; '*' = tutti).
+   - Il titolare entra e "crea l'impresa"; poi in Squadra, dentro ogni persona, tocca "Invita su
+     WhatsApp": l'app crea un codice segreto che vale UNA volta per 24 ore e lo manda come link.
+     Chi apre il link ed entra (Google o email) diventa quella persona, con il suo ruolo.
+   - L'app continua a salvare tutto sul telefono. Dopo ogni salvataggio confronta le schede con
+     l'ultima versione inviata (un'impronta per documento) e manda solo quelle cambiate e che la
+     persona ha il permesso di scrivere. Le modifiche degli altri arrivano da sole.
+   - Se la stessa scheda viene cambiata insieme su due telefoni vince l'ultimo invio
+     (le parti diverse, per esempio prezzi e ore, restano separate).
+   - Una scheda eliminata diventa un "segnaposto eliminato" online, così sparisce anche altrove. */
 
 const SYNC_COLLS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico'];
+/** Campi tenuti in documenti a parte: c = dati del cliente, p = prezzi e pagamenti */
+const CO_SPLIT = {
+  jobs: { c: ['client', 'phone'], p: ['amount', 'paid', 'paidDate', 'payMethod', 'rate'] },
+  materials: { p: ['unitCost'] },
+  bolle: { p: ['amount', 'pay', 'showAmount'] }
+};
+const CO_CREW = new Set(['jobs', 'jobs_c', 'jobs_p', 'materials', 'materials_p', 'todo', 'bolle', 'bolle_p']);
+const CO_INVITE_KEY = 'citpro.invite';
+const CO_INVITE_H = 24;
 const SY = {
-  st: null,        // stato salvato sul telefono: { uid, email, h: {docId: impronta}, ts: {s,n}, att: {id:1} }
-  user: null, auth: null, fs: null, ready: null, unsub: null,
+  st: null,        // sul telefono: { uid, email, cid, cname, mid, owner, h: {percorso: impronta}, by: {percorso: autore}, att: {id:1} }
+  user: null, auth: null, fs: null, ready: null, unsubs: [],
   busy: false, dirty: false, timer: null, linking: false, status: 'off', err: '', lastOk: 0, pending: 0,
-  backupAt: 0, pendingRender: false
+  backupAt: 0, pendingRender: false,
+  parts: new Map(),     // percorso → parte arrivata dall'impresa (per i prezzi o i clienti arrivati prima del lavoro)
+  crewSeen: new Map(),  // percorso → crew online
+  waiting: 0,           // raccolte di cui si aspetta il primo arrivo
+  joined: new Map(),    // (titolare) mid → { uid, dati } di chi è entrato
+  invites: new Map(),   // (titolare) mid → { code, exp }
+  denied: 0, gone: false
 };
 const syncConfigured = () => !!(window.FB_CONFIG && window.FB_CONFIG.apiKey);
-const syncOn = () => !!(SY.st && SY.st.uid);
+const syncOn = () => !!(SY.st && SY.st.uid && SY.st.cid);
+/** Persona della squadra collegata a questo telefono (null = titolare o senza account) */
+const coMid = () => syncOn() && !SY.st.owner ? SY.st.mid : null;
+const coRole = () => syncOn() ? SY.st.role || '' : '';
+const coName = () => syncOn() ? SY.st.name || '' : '';
 
 /* Impronta veloce di un testo (per capire se una scheda è cambiata) */
 function syHash(s) {
@@ -42,45 +61,108 @@ function syHash(s) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
 }
-const syMemo = new WeakMap(); // scheda → { j, h }: ricalcola l'impronta solo se la scheda è cambiata
-function syRecHash(r) {
-  const j = JSON.stringify(r), m = syMemo.get(r);
-  if (m && m.j === j) return m;
-  const v = { j, h: syHash(j) }; syMemo.set(r, v); return v;
+/** Testo di una scheda con i campi in ordine fisso (così la stessa scheda dà sempre la stessa impronta) */
+const coJson = o => JSON.stringify(Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]])));
+const coH = (j, crew) => syHash(j + '|' + (crew || []).join(','));
+
+/* ---------- Le parti di una scheda ---------- */
+const coSubs = kind => { const sp = CO_SPLIT[kind]; return [kind, ...(sp && sp.c ? [kind + '_c'] : []), ...(sp && sp.p ? [kind + '_p'] : [])]; };
+const coKindOf = sub => sub.replace(/_[cp]$/, '');
+const coFields = sub => { const m = /_([cp])$/.exec(sub); return m ? CO_SPLIT[coKindOf(sub)][m[1]] : null; };
+/** Divide una scheda: [[tipo, parte], …] */
+function coSplit(kind, r) {
+  const sp = CO_SPLIT[kind];
+  if (!sp) return [[kind, r]];
+  const base = {}, c = { id: r.id }, p = { id: r.id };
+  for (const k of Object.keys(r)) {
+    if (sp.c && sp.c.includes(k)) c[k] = r[k];
+    else if (sp.p && sp.p.includes(k)) p[k] = r[k];
+    else base[k] = r[k];
+  }
+  return [[kind, base], ...(sp.c ? [[kind + '_c', c]] : []), ...(sp.p ? [[kind + '_p', p]] : [])];
 }
-/* Impostazioni condivise: intestazione documenti (con le firme dei tecnici) e promemoria.
-   Restano solo su questo dispositivo: data dell'ultimo backup, avvisi già visti, ecc. */
-function sySettings() {
-  const s = db.settings, n = s.notif ? Object.assign({}, s.notif) : null;
-  if (n) { delete n.seen; delete n.shown; }
-  return { biz: s.biz || null, notif: n, trade: s.trade || null, mnLead: s.mnLead || null, dicoOn: typeof s.dicoOn === 'boolean' ? s.dicoOn : null };
+/** Chi vede la scheda se vede "solo i suoi lavori" */
+const coJobCrew = j => [...new Set([j.boss, ...(j.crew || []), j.by].filter(Boolean))];
+function coCrew(kind, r) {
+  if (kind === 'jobs') return coJobCrew(r);
+  if (kind === 'materials' || kind === 'todo' || kind === 'bolle') {
+    if (r.jobId) { const j = getJob(r.jobId); if (j) return coJobCrew(j); const seen = SY.crewSeen.get(kind + '/' + r.id); if (seen) return seen; }
+    if (kind === 'bolle' && r.by) return [r.by];
+    return ['*'];
+  }
+  return ['*'];
 }
-function syApplySettings(o) {
+
+/* ---------- Permessi (gli stessi delle regole del database) ---------- */
+function coCanRead(sub) {
+  if (SY.st && SY.st.owner) return true;
+  switch (sub) {
+    case 'jobs': return true;
+    case 'jobs_c': return can('clienti');
+    case 'jobs_p': return can('prezzi');
+    case 'materials': return can('materiali') || can('lavori');
+    case 'materials_p': return can('prezzi') && (can('materiali') || can('lavori'));
+    case 'todo': return can('materiali');
+    case 'bolle': return can('bolle');
+    case 'bolle_p': return can('bolle') && can('prezzi');
+    case 'quotes': return can('preventivi');
+    case 'fatture': return can('fatture');
+    case 'moves': return can('conti');
+    case 'manut': return can('manut');
+    case 'dico': return can('dico');
+  }
+  return false;
+}
+function coCanWrite(sub, del) {
+  if (SY.st && SY.st.owner) return true;
+  switch (sub) {
+    case 'jobs': return can('lavori', 2) || (can('lavori', 1) && !del);
+    case 'jobs_c': return can('clienti') && can('lavori', 2);
+    case 'jobs_p': return can('prezzi') && (can('lavori', 2) || can('conti', 2));
+    case 'materials': return can('materiali', 2) || (can('lavori', 1) && !del);
+    case 'materials_p': return can('prezzi') && (can('materiali', 2) || can('lavori', 1));
+    case 'todo': return can('materiali', 1);
+    case 'bolle': return can('bolle', 2) && (!del || can('bolle', 3));
+    case 'bolle_p': return can('prezzi') && can('bolle', 2);
+    case 'quotes': return can('preventivi', 2) && (!del || can('preventivi', 3));
+    case 'fatture': return can('fatture', 2);
+    case 'moves': return can('conti', 2);
+    case 'manut': return can('manut', 2);
+    case 'dico': return can('dico', 2);
+  }
+  return false;
+}
+/** Permessi di una persona già calcolati (ruolo + eccezioni), come li vuole il database */
+const coLv = m => Object.fromEntries(PERM_AREAS.map(a => [a.k, lvl(a.k, m)]));
+
+/* ---------- Impostazioni dell'impresa (le scrive solo il titolare) ---------- */
+function coSettings() {
+  const s = db.settings;
+  return { biz: s.biz || null, trade: s.trade || null, mnLead: s.mnLead || null, dicoOn: typeof s.dicoOn === 'boolean' ? s.dicoOn : null, team: s.team || null };
+}
+function coApplySettings(o) {
   if (o.mnLead) db.settings.mnLead = o.mnLead;
   if (typeof o.dicoOn === 'boolean') db.settings.dicoOn = o.dicoOn;
   if (o.trade) { db.settings.trade = o.trade; if (typeof applyTheme === 'function') applyTheme(); }
-  if (o.biz) { const b = db.settings.biz || (db.settings.biz = {}); Object.keys(b).forEach(k => delete b[k]); Object.assign(b, o.biz); setTimeout(syPullMissingAtt, 0); } // timbro e visura
-  if (o.notif) {
-    const n = db.settings.notif || (db.settings.notif = {}), seen = n.seen, shown = n.shown;
-    Object.keys(n).forEach(k => delete n[k]); Object.assign(n, o.notif);
-    if (seen) n.seen = seen; if (shown) n.shown = shown;
-  }
+  if (o.biz) { const b = db.settings.biz || (db.settings.biz = {}); Object.keys(b).forEach(k => delete b[k]); Object.assign(b, o.biz); setTimeout(syPullMissingAtt, 0); }
+  if (o.team) db.settings.team = o.team;
 }
-/* Tutte le schede del telefono: docId → { j, h } */
-function syLocal() {
+
+/** Tutti i documenti di questo telefono: percorso → { sub, id, j, crew, h } */
+function coLocal() {
   const m = new Map();
-  for (const c of SYNC_COLLS) for (const r of db[c] || []) {
+  for (const kind of SYNC_COLLS) for (const r of db[kind] || []) {
     if (!r || typeof r !== 'object') continue;
     if (!r.id) r.id = uid();
-    m.set(c + '~' + r.id, syRecHash(r));
+    const crew = coCrew(kind, r);
+    for (const [sub, o] of coSplit(kind, r)) { const j = coJson(o); m.set(sub + '/' + r.id, { sub, id: r.id, j, crew, h: coH(j, crew) }); }
   }
-  const j = JSON.stringify(sySettings());
-  m.set('settings~main', { j, h: syHash(j) });
+  if (SY.st && SY.st.owner) { const j = coJson(coSettings()); m.set('settings/main', { sub: 'settings', id: 'main', j, crew: ['*'], h: coH(j, ['*']) }); }
   return m;
 }
-const syTsGt = (a, b) => !b || a.seconds > b.s || (a.seconds === b.s && a.nanoseconds > b.n);
-const syItems = () => SY.fs.collection('users').doc(SY.st.uid).collection('items');
-const syAttCol = () => SY.fs.collection('users').doc(SY.st.uid).collection('att');
+const coDoc = p => SY.fs.doc('companies/' + SY.st.cid + '/' + p);
+const coCol = sub => SY.fs.collection('companies/' + SY.st.cid + '/' + sub);
+const syAttCol = () => coCol('att');
 
 /* ---------- Stato salvato sul telefono ---------- */
 let syStTimer = null;
@@ -119,9 +201,9 @@ async function syOnUser(u) {
   SY.user = u || null;
   if (!u) { syUnlisten(); if (syncOn()) syStatus('signedout'); else syStatus('off'); return; }
   closeSyEmail();
-  if (SY.st && SY.st.uid === u.uid) { syStatus('ok'); syListen(); sySchedule(300); return; }
+  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite()) { syStatus('ok'); syListen(); return; }
   if (SY.st && SY.st.uid !== u.uid) { SY.st = null; await sySaveState(true); } // un account diverso da prima
-  await syLink(u);
+  await coLink(u);
 }
 const SY_ERR = {
   'auth/invalid-credential': 'Email o password sbagliate.', 'auth/wrong-password': 'Password sbagliata.', 'auth/user-not-found': 'Non esiste un account con questa email: tocca "Crea un nuovo account".',
@@ -187,8 +269,161 @@ function syEmailForm() {
     err.textContent = ''; alert(`Ti abbiamo mandato un'email a ${v.email} per scegliere una nuova password. Controlla anche nella posta indesiderata.`);
   }, e.currentTarget);
 }
-/* Toglie da questo dispositivo i dati dell'account (online restano): così chi entra dopo,
-   con un altro account, non li vede e non finiscono nel suo account. */
+
+/* ---------- Invito ricevuto con un link ---------- */
+function coPendingInvite() {
+  try { const x = JSON.parse(localStorage.getItem(CO_INVITE_KEY) || 'null'); if (x && x.cid && x.code && Date.now() - (x.at || 0) < 3 * 864e5) return x; } catch (e) {}
+  return null;
+}
+const coClearInvite = () => { try { localStorage.removeItem(CO_INVITE_KEY); } catch (e) {} };
+/** Legge "impresa.codice" da un link o da un codice incollato */
+function coParseInvite(s) {
+  const m = /(?:invito=)?([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9]{20,64})\s*$/.exec(String(s || '').trim());
+  return m ? { cid: m[1], code: m[2], at: Date.now() } : null;
+}
+(() => { // all'apertura dal link: si ricorda l'invito e lo toglie dall'indirizzo
+  const m = /[#&?]invito=([A-Za-z0-9_.-]+)/.exec(location.hash + location.search);
+  if (!m) return;
+  const inv = coParseInvite(m[1]);
+  if (inv) try { localStorage.setItem(CO_INVITE_KEY, JSON.stringify(inv)); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+})();
+
+/* ---------- Collegamento di questo telefono all'impresa ---------- */
+const CO_ERR = {
+  'co/invite-missing': 'Questo invito non è più valido: è già stato usato oppure il titolare l\'ha ritirato. Chiedigliene uno nuovo.',
+  'co/invite-expired': 'Questo invito è scaduto (vale 24 ore). Chiedi al titolare di mandartene uno nuovo.'
+};
+/** Cerca l'impresa di cui questa persona fa parte */
+async function coFind(u, cid) {
+  const q = await SY.fs.collectionGroup('members').where('uid', '==', u.uid).get();
+  const all = q.docs.map(d => Object.assign({ cid: d.ref.parent.parent.id }, d.data())).filter(x => x.active !== false);
+  const x = all.find(m => m.cid === cid) || all.find(m => m.mid === BOSS) || all[0];
+  if (!x) return null;
+  let cname = ''; try { const c = await SY.fs.doc('companies/' + x.cid).get(); cname = c.exists ? c.data().name : ''; } catch (e) {}
+  return { cid: x.cid, cname, mid: x.mid, role: x.role, name: x.name, owner: x.mid === BOSS, existing: true };
+}
+/** Accetta l'invito: diventa la persona della squadra scelta dal titolare. Il codice non vale più. */
+async function coAccept(u, inv) {
+  const ir = SY.fs.doc('companies/' + inv.cid + '/invites/' + inv.code);
+  let s; try { s = await ir.get(); } catch (e) { throw { code: 'co/invite-missing' }; }
+  if (!s.exists) throw { code: 'co/invite-missing' };
+  const x = s.data();
+  if (x.exp && x.exp.toMillis() < Date.now()) throw { code: 'co/invite-expired' };
+  const b = SY.fs.batch();
+  b.set(SY.fs.doc('companies/' + inv.cid + '/members/' + u.uid), { uid: u.uid, mid: x.mid, name: x.name, email: u.email || '', role: x.role, lv: x.lv, active: true, code: inv.code });
+  b.delete(ir);
+  await b.commit();
+  let cname = ''; try { const c = await SY.fs.doc('companies/' + inv.cid).get(); cname = c.exists ? c.data().name : ''; } catch (e) {}
+  return { cid: inv.cid, cname, mid: x.mid, role: x.role, name: x.name, owner: false };
+}
+/** Crea l'impresa: chi la crea ne è il titolare */
+async function coCreate(u, name) {
+  const cref = SY.fs.collection('companies').doc(), b = SY.fs.batch();
+  const bm = bossMember(), me1 = (bm && bm.name && bm.name !== 'Titolare') ? bm.name : (u.displayName || 'Titolare');
+  b.set(cref, { name, owner: u.uid, created: firebase.firestore.FieldValue.serverTimestamp() });
+  b.set(cref.collection('members').doc(u.uid), { uid: u.uid, mid: BOSS, name: me1.slice(0, 200), email: u.email || '', role: BOSS, lv: {}, active: true, code: '' });
+  await b.commit();
+  const biz = db.settings.biz || (db.settings.biz = {}); if (!biz.name) biz.name = name;
+  return { cid: cref.id, cname: name, mid: BOSS, role: BOSS, name: me1, owner: true };
+}
+/** Dopo l'accesso, se la persona non fa ancora parte di un'impresa */
+function coAskStart(u) {
+  return new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = 'ask-wrap';
+    const biz = (db.settings.biz && db.settings.biz.name) || '';
+    el.innerHTML = `<div class="ask" role="alertdialog" aria-label="La tua impresa" style="max-height:calc(100vh - 48px);overflow-y:auto">
+      <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
+      <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
+      <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
+      <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
+      <div class="wel-or" style="margin:16px 0"><span>oppure</span></div>
+      <p><b>Lavori in un'impresa?</b> Apri il link che ti ha mandato il titolare, oppure incollalo qui.</p>
+      <label style="text-align:left">Link o codice d'invito<input data-c autocapitalize="off" spellcheck="false" placeholder="Incolla qui il link"></label>
+      <div class="small out" data-err></div>
+      <button type="button" class="btn full" data-join>Entra con l'invito</button>
+      <button type="button" class="btn danger full" data-x style="margin-top:8px">Annulla, esci dall'account</button></div>`;
+    document.body.appendChild(el);
+    const err = el.querySelector('[data-err]');
+    el.querySelector('[data-new]').onclick = () => {
+      const n = el.querySelector('[data-n]').value.trim();
+      if (!n) { err.textContent = 'Scrivi il nome dell\'impresa.'; el.querySelector('[data-n]').focus(); return; }
+      el.remove(); resolve({ name: n.slice(0, 200) });
+    };
+    el.querySelector('[data-join]').onclick = () => {
+      const inv = coParseInvite(el.querySelector('[data-c]').value);
+      if (!inv) { err.textContent = 'Il link o il codice non è giusto: copialo tutto dal messaggio del titolare.'; return; }
+      el.remove(); resolve(inv);
+    };
+    el.querySelector('[data-x]').onclick = () => { el.remove(); resolve(null); };
+  });
+}
+/** Il titolare entra da un altro telefono che ha già dei dati */
+function coAskOwnerMode(n, cname) {
+  return new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = 'ask-wrap';
+    el.innerHTML = `<div class="ask" role="alertdialog" aria-label="Dati su questo telefono">
+      <div class="ask-icon q">?</div><h2>Su questo telefono ci sono già ${n} sched${n === 1 ? 'a' : 'e'}</h2>
+      <p>Stai entrando nell'impresa <b>${esc(cname || '')}</b>. Ho già salvato una copia di sicurezza dei dati di questo telefono.</p>
+      <button type="button" class="btn solid full" data-m="account">Usa solo i dati dell'impresa</button>
+      <div class="small muted" style="margin:2px 0 10px">Le schede di questo telefono vengono tolte (restano nella copia).</div>
+      <button type="button" class="btn full" data-m="merge">Unisci: porta anche queste nell'impresa</button>
+      <div class="small muted" style="margin:2px 0 10px">Tutta la squadra, secondo i permessi, le vedrà.</div>
+      <button type="button" class="btn danger full" data-m="">Annulla, non entrare</button></div>`;
+    document.body.appendChild(el);
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { el.remove(); resolve(b.dataset.m); });
+  });
+}
+const coCount = () => SYNC_COLLS.reduce((s, c) => s + (db[c] || []).length, 0);
+async function coLink(u) {
+  SY.linking = true; syStatus('linking');
+  try {
+    if (!dbReady) await new Promise(r => { const w = () => dbReady ? r() : setTimeout(w, 200); w(); });
+    flushSave();
+    let found = null;
+    const inv = coPendingInvite();
+    if (inv) {
+      try { found = await coAccept(u, inv); }
+      catch (e) { found = await coFind(u, inv.cid).catch(() => null); if (!found) { coClearInvite(); throw e; } }
+      coClearInvite();
+    } else found = await coFind(u);
+    if (!found) {
+      const ch = await coAskStart(u);
+      if (!ch) { SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
+      found = ch.code ? await coAccept(u, ch) : await coCreate(u, ch.name);
+    }
+    // copia di sicurezza dei dati di questo telefono, prima di qualsiasi cambiamento
+    SY.backupAt = Date.now();
+    await idbSet('presync', JSON.stringify({ at: SY.backupAt, email: u.email || '', data: db }));
+    let clear = !found.owner || (db.settings.owner && db.settings.owner !== u.uid);
+    if (found.owner && found.existing && !clear && coCount()) {
+      const m = await coAskOwnerMode(coCount(), found.cname);
+      if (!m) { SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
+      clear = m === 'account';
+    }
+    if (clear) await syClearDevice();
+    SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false;
+    SY.st = { uid: u.uid, email: u.email || '', cid: found.cid, cname: found.cname, mid: found.mid, role: found.role, name: found.name, owner: !!found.owner, h: {}, by: {}, att: {} };
+    if (found.owner) { const bm = bossMember(); if (bm && (!bm.name || bm.name === 'Titolare') && found.name) bm.name = found.name; }
+    setMe(null);
+    db.settings.owner = u.uid;
+    SY.linking = false;
+    await sySaveState(true);
+    save(); render();
+    toast(found.owner ? `Sei il titolare di ${found.cname || 'questa impresa'} ✓` : `Sei entrato in ${found.cname || 'impresa'} come ${roleName(found.role)} ✓`);
+    syListen();
+  } catch (e) {
+    SY.linking = false; SY.st = null; await sySaveState(true);
+    syStatus('off');
+    try { await SY.auth.signOut(); } catch (e2) {}
+    alert('Non sono riuscito a entrare nell\'impresa. ' + (CO_ERR[e && e.code] || syErr(e)) + '\nI dati di questo telefono non sono stati toccati.');
+    render();
+  }
+}
+/* Toglie da questo dispositivo i dati dell'impresa (online restano): così chi entra dopo,
+   con un altro account, non li vede. */
 async function syClearDevice() {
   const keep = { trade: db.settings.trade, trialStart: db.settings.trialStart, hideInstall: db.settings.hideInstall };
   const att = allAttIds();
@@ -196,117 +431,36 @@ async function syClearDevice() {
   save();
   for (const id of att) { idbDel('att:' + id).catch(() => {}); idbDel('th:' + id).catch(() => {}); }
   if (typeof phThumbs !== 'undefined') phThumbs.clear();
-  await idbDel('presync').catch(() => {}); SY.backupAt = 0;
 }
-async function syLogout() {
-  let n = SY.user ? syChanges().length : 0;
-  if (n && navigator.onLine !== false) { // prova a inviare le ultime modifiche prima di uscire
+async function syLogout(silent) {
+  let n = SY.user && syncOn() ? syChanges().length : 0;
+  if (n && navigator.onLine !== false && !silent) { // prova a inviare le ultime modifiche prima di uscire
     toast('Invio delle ultime modifiche…');
     await Promise.race([syPush(), new Promise(r => setTimeout(r, 8000))]);
-    n = SY.user ? syChanges().length : 0;
+    n = SY.user && syncOn() ? syChanges().length : 0;
   }
   const msg = n
-    ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'account (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
-    : 'I tuoi dati restano al sicuro nell\'account e vengono tolti da questo dispositivo. Rientrando con lo stesso account li ritrovi tutti.';
-  if (!(await askConfirm('Uscire dall\'account?', msg, n ? 'Esci comunque' : 'Esci dall\'account', 'Annulla'))) return;
-  syUnlisten(); SY.st = null; await sySaveState(true);
+    ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
+    : 'I dati restano al sicuro nell\'account dell\'impresa e vengono tolti da questo telefono. Rientrando li ritrovi.';
+  if (!silent && !(await askConfirm('Uscire dall\'account?', msg, n ? 'Esci comunque' : 'Esci dall\'account', 'Annulla'))) return;
+  syUnlisten(); SY.st = null; SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); await sySaveState(true);
+  setMe(null);
   try { if (SY.auth) await SY.auth.signOut(); } catch (e) {}
   await syClearDevice();
-  // il dispositivo torna come al primo avvio: si sceglie di nuovo il mestiere e come iniziare
-  delete db.settings.trade; delete db.settings.trialStart; save();
+  delete db.settings.trade; delete db.settings.trialStart; delete db.settings.owner; delete db.settings.team; save();
   if (typeof W !== 'undefined') W.step = null;
   if (typeof applyTheme === 'function') applyTheme(true);
-  syStatus('off'); render(); toast('Sei uscito dall\'account');
-}
-
-/* ---------- Primo collegamento di questo dispositivo all'account ---------- */
-function syAskMode(nLoc, nRem) {
-  return new Promise(resolve => {
-    const el = document.createElement('div');
-    el.className = 'ask-wrap';
-    el.innerHTML = `<div class="ask" role="alertdialog" aria-label="Dati diversi">
-      <div class="ask-icon q">?</div><h2>Su questo dispositivo e nell'account ci sono dati diversi</h2>
-      <p>Qui: <b>${nLoc}</b> sched${nLoc === 1 ? 'a' : 'e'} · Nell'account: <b>${nRem}</b> sched${nRem === 1 ? 'a' : 'e'}<br>(lavori, preventivi, bolle, fatture, materiali, movimenti, note)</p>
-      <p class="small">Ho già salvato una copia di sicurezza dei dati di questo dispositivo.</p>
-      <button type="button" class="btn solid full" data-m="merge">Unisci i dati</button>
-      <div class="small muted" style="margin:2px 0 10px">Tiene tutto, sia di qui sia dell'account.</div>
-      <button type="button" class="btn full" data-m="account">Tieni quelli dell'account</button>
-      <div class="small muted" style="margin:2px 0 10px">I dati di questo dispositivo vengono sostituiti.</div>
-      <button type="button" class="btn full" data-m="phone">Tieni quelli di questo dispositivo</button>
-      <div class="small muted" style="margin:2px 0 10px">L'account (e gli altri dispositivi) diventano uguali a questo.</div>
-      <button type="button" class="btn danger full" data-m="">Annulla, non entrare</button></div>`;
-    document.body.appendChild(el);
-    el.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
-      const m = b.dataset.m;
-      if (m === 'phone' && !(await askConfirm('Sostituire i dati dell\'account?', 'Le schede che sono solo nell\'account verranno eliminate anche dagli altri dispositivi.', 'Sì, tieni quelli di qui', 'Torna indietro'))) return;
-      if (m === 'account' && !(await askConfirm('Sostituire i dati di questo dispositivo?', 'Le schede che sono solo qui verranno tolte. Resta comunque la copia di sicurezza, ripristinabile da Riepilogo → Account.', 'Sì, tieni quelli dell\'account', 'Torna indietro'))) return;
-      el.remove(); resolve(m);
-    });
-  });
-}
-async function syLink(u) {
-  SY.linking = true; syStatus('linking');
-  const st = { uid: u.uid, email: u.email || '', h: {}, ts: null, att: {} };
-  try {
-    if (!dbReady) await new Promise(r => { const w = () => dbReady ? r() : setTimeout(w, 200); w(); });
-    flushSave();
-    // Dati rimasti di un ALTRO account (es. uscita non completata): non vanno mai nel nuovo account
-    if (db.settings.owner && db.settings.owner !== u.uid) await syClearDevice();
-    else {
-      // Copia di sicurezza dei dati di questo dispositivo (prova senza account), prima di qualsiasi scelta
-      SY.backupAt = Date.now();
-      await idbSet('presync', JSON.stringify({ at: SY.backupAt, email: st.email, data: db }));
-    }
-    SY.st = st; // serve a syItems()
-    const snap = await syItems().get({ source: 'server' });
-    const rem = new Map();
-    snap.forEach(d => { const x = d.data(); if (x.ts && syTsGt(x.ts, st.ts)) st.ts = { s: x.ts.seconds, n: x.ts.nanoseconds }; if (!x.del) rem.set(d.id, x.j); });
-    rem.forEach((j, k) => { st.h[k] = syHash(j); sySetBase(k, j); });
-    const loc = syLocal();
-    const nRem = [...rem.keys()].filter(k => !k.startsWith('settings~')).length, nLoc = loc.size - 1;
-    let mode;
-    if (!nRem) mode = 'phone';
-    else if (!nLoc) mode = 'account';
-    else {
-      const same = nRem === nLoc && [...loc].every(([k, v]) => k.startsWith('settings~') || st.h[k] === v.h);
-      mode = same ? 'merge' : await syAskMode(nLoc, nRem);
-    }
-    if (!mode) { SY.st = null; SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
-    const recs = c => [...rem].filter(([k]) => k.startsWith(c + '~')).map(([, j]) => JSON.parse(j));
-    if (mode === 'account') {
-      for (const c of SYNC_COLLS) db[c] = recs(c);
-      if (rem.has('settings~main')) syApplySettings(JSON.parse(rem.get('settings~main')));
-    } else if (mode === 'merge') {
-      for (const c of SYNC_COLLS) { const have = new Set((db[c] || []).map(r => r.id)); recs(c).forEach(r => { if (!have.has(r.id)) db[c].push(r); }); }
-      // impostazioni: se qui l'intestazione è vuota prende quella dell'account
-      if (rem.has('settings~main') && !(db.settings.biz && (db.settings.biz.piva || db.settings.biz.name))) syApplySettings(JSON.parse(rem.get('settings~main')));
-    }
-    // il mestiere salvato nell'account prevale su quello scelto su questo dispositivo
-    if (rem.has('settings~main')) { const rs = JSON.parse(rem.get('settings~main')); if (rs.trade) { db.settings.trade = rs.trade; if (typeof applyTheme === 'function') applyTheme(); } }
-    // 'phone': si tengono le schede di qui; l'invio successivo aggiorna l'account ed elimina quelle in più
-    if (!nRem) st.h = {};
-    SY.linking = false;
-    await sySaveState(true);
-    db.settings.owner = u.uid; // da ora i dati di questo dispositivo appartengono a questo account
-    save(); render();
-    toast('Collegato all\'account ✓');
-    syListen();
-    await syPush();
-    syPullMissingAtt();
-  } catch (e) {
-    SY.linking = false; SY.st = null; await sySaveState(true);
-    syStatus('off');
-    try { await SY.auth.signOut(); } catch (e2) {}
-    alert('Non sono riuscito a collegarmi all\'account. ' + syErr(e) + '\nI dati di questo dispositivo non sono stati toccati.');
-    render();
-  }
+  syStatus('off'); render(); if (!silent) toast('Sei uscito dall\'account');
 }
 
 /* ---------- Invio delle modifiche ---------- */
 function syChanges() {
-  const loc = syLocal(), h = SY.st.h, ops = [];
-  loc.forEach((v, k) => { if (h[k] !== v.h) ops.push([k, v]); });
-  Object.keys(h).forEach(k => { if (!loc.has(k)) ops.push([k, null]); });
+  const loc = coLocal(), h = SY.st.h, ops = [];
+  loc.forEach((v, p) => { if (h[p] !== v.h && coCanWrite(v.sub, false)) ops.push([p, v]); });
+  for (const p of Object.keys(h)) {
+    if (loc.has(p) || p === 'settings/main') continue;
+    if (coCanWrite(p.slice(0, p.indexOf('/')), true)) ops.push([p, null]); else delete h[p];
+  }
   return ops;
 }
 function sySchedule(ms) {
@@ -314,141 +468,186 @@ function sySchedule(ms) {
   clearTimeout(SY.timer); SY.timer = setTimeout(syPush, ms);
 }
 function syncAfterSave() { if (syncOn() && SY.user) sySchedule(2500); }
+const coTimeout = (p, ms = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'unavailable' }), ms))]);
+async function coWrite([p, v], st) {
+  const by = st.by[p] || st.uid, crew = v ? v.crew : (SY.crewSeen.get(p) || ['*']);
+  const TS = firebase.firestore.FieldValue.serverTimestamp();
+  try { await coTimeout(coDoc(p).set(v ? { j: v.j, ts: TS, del: false, crew, by } : { j: '', ts: TS, del: true, crew, by })); }
+  catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; SY.denied++; }
+  if (v) { st.h[p] = v.h; st.by[p] = by; SY.crewSeen.set(p, crew); } else { delete st.h[p]; }
+}
 async function syPush() {
   clearTimeout(SY.timer);
-  if (!SY.user || !syncOn() || SY.linking || !dbReady) return;
+  if (!SY.user || !syncOn() || SY.linking || !dbReady || SY.gone) return;
+  if (SY.waiting > 0) { sySchedule(1500); return; } // prima si aspetta di aver ricevuto i dati dell'impresa
   if (SY.busy) { SY.dirty = true; return; }
   SY.busy = true; SY.dirty = false;
   const st = SY.st;
-  if (db.settings.owner !== st.uid) db.settings.owner = st.uid; // anche dopo "Cancella tutto" o un ripristino
+  if (db.settings.owner !== st.uid) db.settings.owner = st.uid;
   try {
-    if (navigator.onLine === false) { SY.pending = syChanges().length; syStatus(SY.pending ? 'sending' : 'ok'); return; } // riparte da sola quando torna la rete
+    if (navigator.onLine === false) { SY.pending = syChanges().length; syStatus(SY.pending ? 'sending' : 'ok'); return; }
     await syPushAtt();
-    const ops = syChanges().filter(([, v]) => !(v && v.j.length > 1000000)); // troppo grande per un documento (non succede con schede normali)
+    const ops = syChanges().filter(([, v]) => !(v && v.j.length > 1000000));
     SY.pending = ops.length;
     if (ops.length) syStatus('sending');
-    const lost = [];
-    for (let i = 0; i < ops.length; i += 200) {
-      const part = ops.slice(i, i + 200), out = await syCommit(part, st);
-      if (SY.st !== st) return; // nel frattempo è uscito dall'account
-      let merged = 0;
-      for (const o of out) {
-        if (o.apply != null) { if (syApplyMerged(o)) merged++; if (o.lost) lost.push(o.lost); }
-        if (o.h) { st.h[o.k] = o.h; sySetBase(o.k, o.j); } else { delete st.h[o.k]; sySetBase(o.k, null); }
-      }
-      SY.pending = Math.max(0, SY.pending - part.length);
+    for (let i = 0; i < ops.length; i += 25) {
+      await Promise.all(ops.slice(i, i + 25).map(o => coWrite(o, st)));
+      if (SY.st !== st) return;
+      SY.pending = Math.max(0, SY.pending - 25);
       sySaveState();
-      if (merged) { save(); if (document.querySelector('.sheet-wrap, .ask-wrap')) SY.pendingRender = true; else render(); }
     }
-    if (lost.length) toast(`${lost.join(', ')}: già emess${lost.length > 1 ? 'e' : 'a'} su un altro dispositivo, le modifiche fatte qui alla bozza non sono state tenute`);
+    if (st.owner) await coSyncMembers();
+    if (SY.denied) { toast(`${SY.denied === 1 ? 'Una modifica non è stata accettata' : SY.denied + ' modifiche non sono state accettate'}: non hai il permesso.`); SY.denied = 0; }
     SY.lastOk = Date.now(); SY.err = ''; syStatus('ok');
   } catch (e) {
     const off = navigator.onLine === false || /unavailable|offline/i.test((e && (e.code || e.message)) || '');
     SY.err = syErr(e); syStatus(off ? 'sending' : 'error');
-    SY.dirty = true; // riprova fra un po'
+    SY.dirty = true;
     clearTimeout(SY.timer); SY.timer = setTimeout(syPush, off ? 15000 : 30000);
   } finally {
     SY.busy = false;
     if (SY.dirty && SY.st === st) sySchedule(1000);
   }
 }
-/* ---------- Stessa scheda cambiata su due dispositivi ----------
-   Per ogni scheda il telefono tiene l'ultima versione comune con l'account (la "base"). Se all'invio
-   la versione online non è più quella che conosceva, unisce: base + modifiche di qui + modifiche di là. */
-const syBaseQ = new Map(); let syBaseT = null;
-const syBaseKey = k => 'syb:' + SY.st.uid + ':' + k;
-function sySetBase(k, j) { if (!SY.st) return; syBaseQ.set(syBaseKey(k), j == null ? null : j); clearTimeout(syBaseT); syBaseT = setTimeout(syFlushBase, 400); }
-async function syFlushBase() {
-  const e = [...syBaseQ]; syBaseQ.clear(); if (!e.length) return;
-  try { const d = await idb(), t = d.transaction('kv', 'readwrite'), os = t.objectStore('kv'); e.forEach(([k, v]) => v == null ? os.delete(k) : os.put(v, k)); } catch (x) {}
-}
-async function syGetBase(k) {
-  const kk = syBaseKey(k);
-  if (syBaseQ.has(kk)) { const v = syBaseQ.get(kk); return v ? JSON.parse(v) : null; }
-  try { const j = await idbGet(kk); return j ? JSON.parse(j) : null; } catch (e) { return null; }
-}
-const SY_NOB = Symbol('senza base');
-const syEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const syIsObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-/** Unione a tre vie di un valore: base comune, versione di qui, versione online */
-function syMerge3(b, l, r) {
-  if (syEq(l, r)) return l;
-  if (b !== SY_NOB) { if (syEq(l, b)) return r; if (syEq(r, b)) return l; }
-  // cambiato da tutte e due le parti
-  if (syIsObj(l) && syIsObj(r)) {
-    const bo = b === SY_NOB ? SY_NOB : syIsObj(b) ? b : {}, o = {};
-    for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) { const v = syMerge3(bo === SY_NOB ? SY_NOB : bo[k], l[k], r[k]); if (v !== undefined) o[k] = v; }
-    return o;
+/** (titolare) Le persone entrate con l'account: nome, ruolo, permessi e "attivo" come nella Squadra */
+async function coSyncMembers() {
+  for (const [mid, x] of SY.joined) {
+    if (mid === BOSS || x.uid === SY.st.uid) continue;
+    const m = member(mid);
+    const want = m ? { name: m.name, role: m.role, lv: coLv(m), active: m.active !== false } : { active: false };
+    const d = x.d;
+    if (Object.keys(want).every(k => k === 'lv' ? coJson(d.lv || {}) === coJson(want.lv) : d[k] === want[k])) continue;
+    const nd = Object.assign({}, d, want);
+    try { await coDoc('members/' + x.uid).set(nd); x.d = nd; } catch (e) {}
   }
-  if (Array.isArray(l) && Array.isArray(r)) {
-    const ba = b !== SY_NOB && Array.isArray(b) ? b : [], all = [...ba, ...l, ...r];
-    if (all.every(x => syIsObj(x) && x.id != null)) { // foto, rate…: per elemento
-      const B = new Map(ba.map(x => [x.id, x])), L = new Map(l.map(x => [x.id, x])), R = new Map(r.map(x => [x.id, x])), out = [];
-      for (const x of r) { if (L.has(x.id)) out.push(syMerge3(B.has(x.id) ? B.get(x.id) : (b === SY_NOB ? SY_NOB : undefined), L.get(x.id), x)); else if (!B.has(x.id)) out.push(x); } // tolta qui → resta tolta
-      for (const x of l) if (!R.has(x.id) && !B.has(x.id)) out.push(x); // aggiunta qui
-      return out;
-    }
-    if (all.every(x => syIsObj(x) && x.at != null && x.id == null)) { // registro delle operazioni: tutte e due, in ordine di tempo
-      const m = new Map(); [...l, ...r].forEach(x => m.set(JSON.stringify(x), x)); return [...m.values()].sort((x, y) => x.at - y.at);
-    }
+}
+
+/* ---------- Ricezione dei dati dell'impresa ---------- */
+function syUnlisten() { SY.unsubs.forEach(f => { try { f(); } catch (e) {} }); SY.unsubs = []; SY.waiting = 0; }
+const coReadSubs = () => SYNC_COLLS.flatMap(coSubs).filter(coCanRead);
+function syListen() {
+  syUnlisten();
+  if (!SY.user || !syncOn() || SY.gone) return;
+  const st = SY.st, subs = coReadSubs(), first = new Set();
+  SY.listening = subs.join(',');
+  SY.waiting = subs.length + 1;
+  const done = k => { if (first.has(k)) return; first.add(k); SY.waiting--; if (!SY.waiting) { syPullMissingAtt(); sySchedule(300); } };
+  const fail = e => {
+    if (SY.st !== st) return;
+    SY.err = syErr(e); syStatus('error');
+    syUnlisten(); setTimeout(() => { if (SY.st === st && !SY.unsubs.length) syListen(); }, 30000);
+  };
+  // la propria scheda: se il titolare toglie l'accesso o cambia il ruolo
+  SY.unsubs.push(coDoc('members/' + st.uid).onSnapshot(d => { if (SY.st === st) coMeDoc(d); }, () => {}));
+  SY.unsubs.push(coDoc('settings/main').onSnapshot(d => { if (SY.st !== st) return; coSettingsDoc(d); done('settings'); }, fail));
+  for (const sub of subs) {
+    let q = coCol(sub);
+    if (!st.owner && !can('vede') && CO_CREW.has(sub)) q = q.where('crew', 'array-contains-any', [st.mid, '*']);
+    SY.unsubs.push(q.onSnapshot(snap => { if (SY.st !== st) return; coApply(sub, snap, !first.has(sub)); done(sub); }, fail));
   }
-  return l === undefined && b === SY_NOB ? r : l; // stesso campo cambiato in modo diverso: vince questo dispositivo
+  if (st.owner) {
+    SY.unsubs.push(coCol('members').onSnapshot(s => { SY.joined.clear(); s.forEach(d => { const x = d.data(); SY.joined.set(x.mid, { uid: d.id, d: x }); }); coTeamRefresh(); sySchedule(800); }, () => {}));
+    SY.unsubs.push(coCol('invites').onSnapshot(s => { SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
+  }
 }
-/** Documenti "chiusi": una dichiarazione emessa o una fattura con numero non torna bozza */
-function syRank(c, r) {
-  if (!r) return 0;
-  if (c === 'dico') return r.status === 'emessa' ? 2 : 0;
-  if (c === 'fatture') return ['commercialista', 'emessa'].includes(r.status) ? 2 : r.num ? 1 : 0;
-  return 0;
+const coTeamRefresh = () => { if (S.page && /^(team|member:)/.test(S.page) && !document.querySelector('.sheet-wrap, .ask-wrap')) render(); };
+const coRendered = () => { save(); if (document.querySelector('.sheet-wrap, .ask-wrap')) SY.pendingRender = true; else render(); };
+function coMeDoc(d) {
+  const st = SY.st;
+  if (st.owner) return;
+  if (!d.exists || d.data().active === false) return coGone();
+  const x = d.data();
+  if (x.role !== st.role || x.name !== st.name) { st.role = x.role; st.name = x.name; sySaveState(); coRendered(); }
 }
-function syMergeRec(c, b, l, r) {
-  const rl = syRank(c, l), rr = syRank(c, r);
-  if (rr > rl) return r;
-  if (rl > rr) return l;
-  return syMerge3(b ? b : SY_NOB, l, r);
+/** Il titolare ha tolto l'accesso: i dati dell'impresa vengono tolti da questo telefono */
+async function coGone() {
+  if (SY.gone) return;
+  SY.gone = true;
+  const cname = SY.st.cname;
+  await syLogout(true);
+  SY.gone = false;
+  alert(`Il titolare di ${cname || 'questa impresa'} ha tolto il tuo accesso: i dati dell'impresa sono stati tolti da questo telefono.`);
 }
-/** Invio con controllo: scrive solo se online c'è ancora la versione che questo telefono conosceva; altrimenti unisce */
-async function syCommit(part, st) {
-  const col = syItems(), TS = firebase.firestore.FieldValue.serverTimestamp(), bases = new Map();
-  let out = [];
-  await SY.fs.runTransaction(async t => {
-    out = [];
-    const snaps = await Promise.all(part.map(([k]) => t.get(col.doc(k))));
-    for (let i = 0; i < part.length; i++) {
-      const [k, v] = part[i], x = snaps[i].exists ? snaps[i].data() : null, known = st.h[k];
-      const rj = x && !x.del ? x.j : null, rh = rj != null ? syHash(rj) : null;
-      let rOk = true; if (rj != null && rh !== known) { try { rOk = recSafe(JSON.parse(rj)); } catch (e) { rOk = false; } }
-      if (rj == null || rh === known || !rOk) { // nessuno l'ha cambiata nel frattempo (o online c'è qualcosa di non valido: si sostituisce)
-        t.set(col.doc(k), v ? { j: v.j, ts: TS, del: false } : { j: '', ts: TS, del: true });
-        out.push({ k, h: v ? v.h : null, j: v ? v.j : null }); continue;
+function coSettingsDoc(d) {
+  const st = SY.st;
+  if (!d.exists || d.metadata.hasPendingWrites) return;
+  const x = d.data(); if (x.del) return;
+  const p = 'settings/main', rh = coH(x.j, x.crew);
+  if (rh === st.h[p]) return;
+  let o; try { o = JSON.parse(x.j); } catch (e) { return; }
+  if (!o || typeof o !== 'object' || !recSafe(o)) return;
+  if (st.owner && st.h[p] !== undefined && coH(coJson(coSettings()), ['*']) !== st.h[p]) return; // cambiate qui e non ancora inviate
+  coApplySettings(o); st.h[p] = rh; sySaveState(); coRendered();
+  if (!st.owner && coReadSubs().join(',') !== SY.listening) setTimeout(syListen, 0); // il titolare ha cambiato i permessi
+}
+const coCur = (kind, id) => (db[kind] || []).find(r => r.id === id);
+/** La parte di una scheda è stata cambiata qui e non ancora inviata? */
+function coDirty(sub, cur) {
+  if (!coCanWrite(sub, false)) return false;
+  const kind = coKindOf(sub), h = SY.st.h[sub + '/' + cur.id];
+  if (h === undefined) return true;
+  const part = coSplit(kind, cur).find(x => x[0] === sub)[1];
+  return coH(coJson(part), coCrew(kind, cur)) !== h;
+}
+function coDrop(kind, id) {
+  const cur = coCur(kind, id); if (!cur) return 0;
+  db[kind] = db[kind].filter(r => r !== cur);
+  for (const s of coSubs(kind)) { delete SY.st.h[s + '/' + id]; SY.parts.delete(s + '/' + id); }
+  return 1;
+}
+function coApply(sub, snap, isFirst) {
+  if (!dbReady) { setTimeout(() => coApply(sub, snap, isFirst), 300); return; }
+  const st = SY.st, h = st.h, kind = coKindOf(sub), fields = coFields(sub), needAtt = [], seen = new Set();
+  let changed = 0;
+  for (const ch of snap.docChanges()) {
+    const d = ch.doc, id = d.id, p = sub + '/' + id;
+    seen.add(id);
+    if (ch.type === 'removed') { // non la vede più (per esempio non è più nella squadra del lavoro)
+      if (sub === kind) changed += coDrop(kind, id); else { SY.parts.delete(p); delete h[p]; }
+      continue;
+    }
+    if (d.metadata.hasPendingWrites) continue; // è un nostro invio non ancora confermato
+    const x = d.data();
+    st.by[p] = x.by; SY.crewSeen.set(p, x.crew || []);
+    const cur = coCur(kind, id);
+    if (x.del) {
+      SY.parts.delete(p);
+      if (!cur) { delete h[p]; continue; }
+      if (h[p] !== undefined && coDirty(sub, cur)) continue; // modificata qui dopo: resta
+      if (sub === kind) changed += coDrop(kind, id);
+      else { fields.forEach(k => delete cur[k]); delete h[p]; changed++; }
+      continue;
+    }
+    let r; try { r = JSON.parse(x.j); } catch (e) { continue; }
+    if (!r || typeof r !== 'object' || r.id !== id || !recSafe(r)) continue; // dati non validi: non entrano
+    const rh = coH(x.j, x.crew);
+    SY.parts.set(p, { r, h: rh });
+    if (rh === h[p]) continue; // già nostra
+    if (cur && coDirty(sub, cur)) continue; // cambiata qui e non ancora inviata (o portata da questo telefono): vince questo telefono
+    if (sub === kind) {
+      const rec = Object.assign({}, r);
+      for (const s2 of coSubs(kind).slice(1)) {
+        const f2 = coFields(s2), part = SY.parts.get(s2 + '/' + id);
+        if (cur) f2.forEach(k => { if (k in cur) rec[k] = cur[k]; });
+        else if (part) { f2.forEach(k => { if (k in part.r) rec[k] = part.r[k]; }); h[s2 + '/' + id] = part.h; }
       }
-      if (!v) { out.push({ k, apply: rj, h: rh, j: rj }); continue; } // eliminata qui ma cambiata là: si tiene
-      const c = k.slice(0, k.indexOf('~'));
-      if (!bases.has(k)) bases.set(k, known ? await syGetBase(k) : null);
-      const base = bases.get(k), l = JSON.parse(v.j), r = JSON.parse(rj);
-      const m = c === 'settings' ? syMerge3(base || SY_NOB, l, r) : syMergeRec(c, base, l, r), mj = JSON.stringify(m);
-      const lost = syRank(c, r) > syRank(c, l) && base && !syEq(l, base) ? (c === 'dico' ? 'Dichiarazione n. ' + dicoLabel(r) : 'Fattura n. ' + invLabel(r)) : '';
-      if (mj !== rj) t.set(col.doc(k), { j: mj, ts: TS, del: false });
-      out.push({ k, apply: mj, lj: v.j, h: syHash(mj), j: mj, lost });
+      if (cur) { Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, rec); } else db[kind].push(rec);
+      for (const a of recAttIds(rec)) if (!st.att[a]) needAtt.push(a);
+    } else {
+      if (!cur) continue; // la scheda arriva dopo: la parte aspetta
+      fields.forEach(k => delete cur[k]);
+      fields.forEach(k => { if (k in r) cur[k] = r[k]; });
     }
-  });
-  return out;
+    h[p] = rh; changed++;
+  }
+  // primo arrivo: le schede già inviate che l'impresa non ha più (o che non vede più) si tolgono
+  if (isFirst && sub === kind) for (const r of (db[kind] || []).slice()) if (!seen.has(r.id) && h[kind + '/' + r.id] !== undefined) changed += coDrop(kind, r.id);
+  sySaveState();
+  if (changed) coRendered();
+  if (needAtt.length) syPullAtt(needAtt);
 }
-/** Porta sul telefono il risultato dell'unione (se intanto la scheda è stata toccata ancora, unisce anche quello) */
-function syApplyMerged(o) {
-  const sep = o.k.indexOf('~'), c = o.k.slice(0, sep), id = o.k.slice(sep + 1), r = JSON.parse(o.apply);
-  if (c === 'settings') { const now = JSON.stringify(sySettings()); syApplySettings(o.lj && now !== o.lj ? syMerge3(JSON.parse(o.lj), JSON.parse(now), r) : r); return true; }
-  if (!db[c]) return false;
-  const cur = db[c].find(x => x.id === id);
-  if (cur) {
-    const now = syRecHash(cur).j, m = o.lj && now !== o.lj ? syMergeRec(c, JSON.parse(o.lj), JSON.parse(now), r) : r;
-    if (now === JSON.stringify(m)) return false;
-    Object.keys(cur).forEach(kk => delete cur[kk]); Object.assign(cur, m);
-  } else db[c].push(r);
-  const need = recAttIds(r).filter(x => !SY.st.att[x]); if (need.length) setTimeout(() => syPullAtt(need), 0);
-  return true;
-}
-/* Foto allegate alle fatture: divise in pezzi da ~700 KB (un documento online non può superare 1 MB) */
+
+/* ---------- Foto e allegati: divisi in pezzi da ~700 KB ---------- */
 const SY_CHUNK = 700000;
 async function syPushAtt() {
   const st = SY.st; st.att = st.att || {};
@@ -457,13 +656,12 @@ async function syPushAtt() {
     let d = null; try { d = await idbGet('att:' + id); } catch (e) {}
     if (!d) continue;
     const n = Math.ceil(d.length / SY_CHUNK), b = SY.fs.batch(), col = syAttCol();
-    for (let i = 0; i < n; i++) b.set(col.doc(id + '_' + i), { d: d.slice(i * SY_CHUNK, (i + 1) * SY_CHUNK), n, i });
-    await b.commit();
+    for (let i = 0; i < n; i++) b.set(col.doc(id + '_' + i), { d: d.slice(i * SY_CHUNK, (i + 1) * SY_CHUNK), n, i, by: st.uid });
+    try { await coTimeout(b.commit(), 60000); } catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; } // già inviata da un altro
     if (SY.st !== st) return;
     st.att[id] = 1; sySaveState();
   }
 }
-/* Foto o allegato eliminato: si toglie anche dall'account */
 async function syDelAtt(id) {
   if (!syncOn() || !SY.user) return;
   delete SY.st.att[id]; sySaveState();
@@ -483,7 +681,7 @@ async function syPullAtt(ids) {
       if (!d0.exists) continue;
       let s = d0.data().d; const n = d0.data().n || 1;
       for (let i = 1; i < n; i++) s += (await col.doc(id + '_' + i).get()).data().d;
-      if (!attSafe(id, s)) continue; // non è un'immagine o un PDF: non entra
+      if (!attSafe(id, s)) continue;
       await idbSet('att:' + id, s);
       if (SY.st !== st) return;
       st.att[id] = 1; got++;
@@ -497,64 +695,60 @@ function syPullMissingAtt() {
   if (ids.length) syPullAtt(ids);
 }
 
-/* ---------- Ricezione delle modifiche dagli altri dispositivi ---------- */
-function syUnlisten() { if (SY.unsub) { SY.unsub(); SY.unsub = null; } }
-function syListen() {
-  syUnlisten();
-  if (!SY.user || !syncOn()) return;
-  let q = syItems();
-  if (SY.st.ts) q = q.where('ts', '>', new firebase.firestore.Timestamp(SY.st.ts.s, SY.st.ts.n));
-  const st = SY.st;
-  SY.unsub = q.onSnapshot(snap => { if (SY.st === st) syApply(snap.docChanges().filter(c => c.type !== 'removed').map(c => c.doc)); },
-    e => { SY.err = syErr(e); syStatus('error'); SY.unsub = null; setTimeout(() => { if (SY.st === st && !SY.unsub) syListen(); }, 30000); });
+/* ---------- Inviti (titolare) ---------- */
+function coCode() {
+  const a = new Uint8Array(32), abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  crypto.getRandomValues(a);
+  return [...a].map(x => abc[x % abc.length]).join('');
 }
-function syApply(docs) {
-  if (!docs.length) return;
-  if (!dbReady) { setTimeout(() => syApply(docs), 300); return; }
-  const st = SY.st, h = st.h, idx = {}, needAtt = [];
-  for (const c of SYNC_COLLS) idx[c] = new Map((db[c] || []).map(r => [r.id, r]));
-  let changed = 0;
-  for (const d of docs) {
-    if (d.metadata.hasPendingWrites) continue; // è un nostro invio non ancora confermato
-    const x = d.data(), k = d.id;
-    if (x.ts && syTsGt(x.ts, st.ts)) st.ts = { s: x.ts.seconds, n: x.ts.nanoseconds };
-    const sep = k.indexOf('~'), c = k.slice(0, sep), id = k.slice(sep + 1);
-    if (c === 'settings') {
-      if (x.del) continue;
-      const rh = syHash(x.j); if (rh === h[k]) continue;
-      if (!recSafe(JSON.parse(x.j))) continue; // dati non validi: non entrano
-      const lj = JSON.stringify(sySettings()), lh = syHash(lj);
-      if (lh !== rh && h[k] !== undefined && lh !== h[k]) continue; // cambiate anche qui e non ancora inviate: vincono quelle di qui
-      if (lh !== rh) { syApplySettings(JSON.parse(x.j)); changed++; }
-      h[k] = rh; sySetBase(k, x.j); continue;
-    }
-    if (!idx[c]) continue;
-    const cur = idx[c].get(id), lh = cur ? syRecHash(cur).h : null;
-    if (x.del) {
-      if (!cur) { delete h[k]; continue; }
-      if (h[k] !== undefined && lh !== h[k]) continue; // modificata qui dopo: resta (e verrà rinviata)
-      db[c] = db[c].filter(r => r !== cur); idx[c].delete(id); delete h[k]; sySetBase(k, null); changed++;
-      continue;
-    }
-    const rh = syHash(x.j);
-    if (rh === h[k]) continue;            // già nostra
-    if (lh === rh) { h[k] = rh; sySetBase(k, x.j); continue; } // identica
-    if (h[k] !== undefined && lh !== h[k]) continue; // modificata (o eliminata) qui e non ancora inviata
-    const r = JSON.parse(x.j);
-    if (!r || typeof r !== 'object' || r.id !== id || !recSafe(r)) continue; // dati non validi: non entrano
-    if (cur) { Object.keys(cur).forEach(kk => delete cur[kk]); Object.assign(cur, r); }
-    else { db[c].push(r); idx[c].set(id, r); }
-    h[k] = rh; sySetBase(k, x.j); changed++;
-    for (const id of recAttIds(r)) if (!st.att[id]) needAtt.push(id);
+const coInviteUrl = (cid, code) => location.origin + location.pathname.replace(/index\.html$/, '') + '#invito=' + cid + '.' + code;
+const coWaPhone = p => { let d = String(p || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, ''); if (d && d.length <= 10 && /^3/.test(d)) d = '39' + d; return d; };
+/** Crea un codice nuovo per la persona (quelli vecchi non valgono più) e lo manda su WhatsApp o lo copia */
+async function coInvite(mid, how) {
+  const m = member(mid);
+  if (!m || m.role === BOSS || !syncOn() || !SY.st.owner) return;
+  if (!m.name) return toast('Prima scrivi il nome della persona');
+  const code = coCode(), link = coInviteUrl(SY.st.cid, code);
+  const text = `Ciao ${m.name}, ti invito nella squadra di ${SY.st.cname || 'impresa'} su Cantiere in Tasca PRO, come ${roleName(m.role)}.\nApri questo link dal tuo telefono ed entra con Google o con la tua email (vale 24 ore e una volta sola):\n${link}`;
+  let w = null;
+  if (how === 'wa') w = window.open('https://wa.me/' + coWaPhone(m.phone) + '?text=' + encodeURIComponent(text), '_blank');
+  try {
+    const old = SY.invites.get(mid);
+    const b = SY.fs.batch();
+    if (old) b.delete(coDoc('invites/' + old.code));
+    b.set(coDoc('invites/' + code), { mid, name: m.name, role: m.role, lv: coLv(m), exp: firebase.firestore.Timestamp.fromMillis(Date.now() + CO_INVITE_H * 3600e3) });
+    await coTimeout(b.commit());
+  } catch (e) {
+    if (w) try { w.close(); } catch (x) {}
+    alert('Non sono riuscito a creare l\'invito. ' + syErr(e) + (how === 'wa' ? '\nIl link appena mandato NON funziona: riprova quando c\'è campo.' : ''));
+    return;
   }
-  sySaveState();
-  if (changed) {
-    save();
-    if (document.querySelector('.sheet-wrap, .ask-wrap')) SY.pendingRender = true; else render();
-  }
-  if (needAtt.length) syPullAtt(needAtt);
+  if (how === 'copy') {
+    try { await navigator.clipboard.writeText(text); toast('Invito copiato: incollalo in un messaggio'); }
+    catch (e) { prompt('Copia questo invito e mandalo alla persona:', text); }
+  } else toast('Invito creato: vale 24 ore');
 }
-
+async function coUninvite(mid) {
+  const old = SY.invites.get(mid); if (!old) return;
+  try { await coDoc('invites/' + old.code).delete(); toast('Invito ritirato'); } catch (e) { alert(syErr(e)); }
+}
+/** Nella pagina della persona (titolare): accesso con l'account e invito */
+function coMemberCard(m) {
+  if (!syncConfigured() || m.role === BOSS) return '';
+  if (!syncOn()) return `<div class="card"><h3>Accesso dal suo telefono</h3><div class="small muted">Per invitare ${esc(m.name)} entra prima con il tuo account: Riepilogo → Account dell'impresa.</div></div>`;
+  if (!SY.st.owner) return '';
+  const j = SY.joined.get(m.id), inv = SY.invites.get(m.id);
+  const hm = t => new Date(t).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  let st;
+  if (j && j.d.active !== false) st = `<div class="small in">✓ È entrato con il suo account${j.d.email ? ' (' + esc(j.d.email) + ')' : ''}.</div>`;
+  else if (j) st = '<div class="small out">Accesso sospeso: non è "Attivo". Per ridarglielo modifica la persona e rimetti "Attivo".</div>';
+  else if (inv && inv.exp > Date.now()) st = `<div class="small" style="color:var(--amber)">Invito mandato: vale fino a ${esc(hm(inv.exp))}, una volta sola.</div>`;
+  else st = `<div class="small muted">Non è ancora entrato. Mandagli l'invito: gli arriva un link che vale 24 ore e una volta sola.${inv ? ' L\'ultimo invito è scaduto.' : ''}</div>`;
+  const btns = j ? '' : `<button class="btn solid full" data-a="coInviteWa" data-id="${esc(m.id)}" style="margin-top:10px">📲 ${inv ? 'Manda un nuovo invito' : 'Invita'} su WhatsApp</button>
+    <button class="btn full" data-a="coInviteCopy" data-id="${esc(m.id)}" style="margin-top:8px">Copia l'invito (per SMS o email)</button>
+    ${inv && inv.exp > Date.now() ? `<button class="btn full" data-a="coUninvite" data-id="${esc(m.id)}" style="margin-top:8px">Ritira l'invito</button>` : ''}`;
+  return `<div class="card"><h3>Accesso dal suo telefono</h3>${st}${btns}</div>`;
+}
 /* ---------- Stato mostrato in Riepilogo ---------- */
 function syStatus(s) {
   SY.status = s;
@@ -573,12 +767,14 @@ function syStatusText() {
   return ['in', 'Sincronizzato ✓' + (SY.lastOk ? ' alle ' + hm(SY.lastOk) : '')];
 }
 function syncBoxInner() {
-  if (!syncOn()) return `<div class="small muted">Entra con un account per avere <b style="color:var(--text)">gli stessi dati su telefono, iPad e computer</b>, sempre aggiornati. È facoltativo: senza account l'app funziona come adesso.</div>
+  if (!syncOn()) return `<div class="small muted">Entra con l'account per lavorare <b style="color:var(--text)">insieme alla tua squadra</b>: ognuno dal suo telefono, ognuno vede solo quello che gli permetti. Se sei il titolare crei la tua impresa; se ti hanno invitato apri il link che ti hanno mandato.</div>
     <button class="btn solid full" data-a="syGoogle" style="margin-top:10px">Accedi con Google</button>
     <button class="btn full" data-a="syEmail" style="margin-top:8px">Accedi con email</button>`;
-  const [cls, txt] = syStatusText();
+  const [cls, txt] = syStatusText(), st = SY.st;
   const relog = SY.status === 'signedout' ? `<button class="btn solid full" data-a="syGoogle" style="margin-top:10px">Accedi con Google</button><button class="btn full" data-a="syEmail" style="margin-top:8px">Accedi con email</button>` : '';
-  return `<div class="kv"><span>Account</span><span><b>${esc(SY.st.email || 'collegato')}</b></span></div>
+  return `<div class="kv"><span>Impresa</span><span><b>${esc(st.cname || '—')}</b></span></div>
+    <div class="kv"><span>Tu</span><span>${esc(st.owner ? 'Titolare' : (st.name || '') + ' · ' + roleName(st.role))}</span></div>
+    <div class="kv"><span>Account</span><span>${esc(st.email || 'collegato')}</span></div>
     <div class="small ${cls === 'amber' ? '' : cls}" ${cls === 'amber' ? 'style="color:var(--amber)"' : ''}>${esc(txt)}</div>${relog}
     ${SY.user ? '<button class="btn full" data-a="syNow" style="margin-top:10px">Sincronizza adesso</button>' : ''}
     <button class="btn full" data-a="syLogout" style="margin-top:8px">Esci dall'account</button>`;
@@ -586,9 +782,9 @@ function syncBoxInner() {
 function syncCard() {
   if (!syncConfigured()) return '';
   if (!SY.ready && !syncOn()) setTimeout(() => syInit().catch(() => {}), 0); // così "Accedi con Google" apre subito la finestra
-  const bk = SY.backupAt ? `<div class="card"><div class="small muted">Copia dei dati di questo dispositivo fatta prima del collegamento all'account (${new Date(SY.backupAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}).</div>
+  const bk = SY.backupAt && (!syncOn() || SY.st.owner) ? `<div class="card"><div class="small muted">Copia dei dati di questo telefono fatta prima di entrare nell'impresa (${new Date(SY.backupAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}).</div>
     <button class="btn full" data-a="syRestorePre" style="margin-top:8px">Ripristina i dati di prima dell'accesso</button></div>` : '';
-  return `<div class="sec">Account e sincronizzazione</div><div class="card" id="syncBox">${syncBoxInner()}</div>${bk}`;
+  return `<div class="sec">Account dell'impresa</div><div class="card" id="syncBox">${syncBoxInner()}</div>${bk}`;
 }
 
 Object.assign(A, {
@@ -596,13 +792,16 @@ Object.assign(A, {
   syEmail: () => syEmailForm(),
   syLogout: () => syLogout(),
   syNow: () => { syListen(); syPush(); syPullMissingAtt(); toast('Sincronizzazione avviata'); },
+  coInviteWa: id => coInvite(id, 'wa'),
+  coInviteCopy: id => coInvite(id, 'copy'),
+  coUninvite: id => coUninvite(id),
   syRestorePre: async () => {
     let p = null; try { p = JSON.parse(await idbGet('presync') || 'null'); } catch (e) {}
     if (!p || !p.data) { alert('Copia non trovata.'); return; }
     const d = normalize(p.data);
-    if (!(await askConfirm('Ripristinare i dati di prima dell\'accesso?', `Tornano i dati che c'erano su questo dispositivo il ${new Date(p.at).toLocaleString('it-IT')} (${d.jobs.length} lavori, ${d.fatture.length} fatture).`
-      + (syncOn() ? ' Essendo collegato all\'account, anche gli altri dispositivi diventeranno uguali a questi.' : ''), 'Ripristina', 'Annulla'))) return;
-    const keep = { lastBackup: db.settings.lastBackup, hideInstall: db.settings.hideInstall };
+    if (!(await askConfirm('Ripristinare i dati di prima dell\'accesso?', `Tornano i dati che c'erano su questo telefono il ${new Date(p.at).toLocaleString('it-IT')} (${d.jobs.length} lavori, ${d.fatture.length} fatture).`
+      + (syncOn() ? ' Essendo collegato all\'impresa, anche gli altri telefoni li riceveranno.' : ''), 'Ripristina', 'Annulla'))) return;
+    const keep = { lastBackup: db.settings.lastBackup, hideInstall: db.settings.hideInstall, owner: db.settings.owner, team: db.settings.team };
     db = d; Object.assign(db.settings, keep); save(); render(); toast('Dati ripristinati');
   }
 });
@@ -616,6 +815,7 @@ document.addEventListener('click', () => { if (SY.pendingRender && !document.que
 (async () => {
   if (!syncConfigured()) return;
   try { SY.st = JSON.parse(await idbGet('sync') || 'null'); } catch (e) { SY.st = null; }
+  if (SY.st && !SY.st.cid) SY.st = null; // stato di una versione senza impresa
   try { const p = JSON.parse(await idbGet('presync') || 'null'); if (p && p.at && Date.now() - p.at < 30 * 864e5) SY.backupAt = p.at; } catch (e) {}
-  if (syncOn()) { syStatus('starting'); if (S.tab === 'riepilogo') render(); syInit().catch(() => syStatus('off')); }
+  if (syncOn() || coPendingInvite()) { if (syncOn()) syStatus('starting'); if (dbReady) render(); syInit().catch(() => syStatus('off')); }
 })();

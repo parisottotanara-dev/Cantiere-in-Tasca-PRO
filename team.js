@@ -50,6 +50,9 @@ const member = id => team().members.find(m => m.id === id);
 const activeMembers = () => team().members.filter(m => m.active !== false);
 const bossMember = () => team().members.find(m => m.role === BOSS);
 function me() {
+  // con l'account dell'impresa ognuno è sé stesso (solo il titolare può "vedere l'app come…")
+  const cm = typeof coMid === 'function' ? coMid() : null;
+  if (cm) return member(cm) || { id: cm, name: coName() || 'Io', role: coRole() || 'operaio', active: true };
   let id = null; try { id = localStorage.getItem(ME_KEY); } catch (e) {}
   const m = id && member(id);
   return m && m.active !== false ? m : bossMember();
@@ -161,7 +164,7 @@ function permFix() {
 
 /* ---------- Avviso "stai vedendo l'app come…" ---------- */
 function teamBanner() {
-  if (isBoss()) return '';
+  if (isBoss() || (typeof coMid === 'function' && coMid())) return '';
   const m = me();
   return `<div class="hint team-as"><b>Anteprima: stai vedendo l'app come ${esc(m.name)}</b> (${esc(roleName(m.role))}). Vedi solo quello che vedrà lui.
     <button class="btn full" data-a="teamAsBoss">Torna al titolare</button></div>`;
@@ -272,6 +275,7 @@ function viewMember(m) {
       <div class="actions"><button class="btn" data-a="memberEdit" data-id="${esc(m.id)}">${ICON.edit} Modifica</button>
         ${m.phone ? `<a class="btn" href="tel:${esc(telFirst(m.phone))}">${ICON.phone} Chiama</a>` : ''}
         ${!boss && m.active !== false ? `<button class="btn solid" data-a="teamAs" data-id="${esc(m.id)}">👁 Vedi l'app come ${esc(m.name)}</button>` : ''}</div></div>
+    ${typeof coMemberCard === 'function' ? coMemberCard(m) : ''}
     ${boss ? '<div class="card"><h3>Permessi</h3><div class="muted">Il titolare vede e fa tutto. I suoi permessi non si possono togliere.</div></div>'
       : `<div class="sec">Permessi${exc ? ` · ${exc} eccezion${exc === 1 ? 'e' : 'i'}` : ''}</div>
       <div class="card">${permSelects('m', m.id, k => m.p && m.p[k] != null ? m.p[k] : null, m.role)}
@@ -339,6 +343,7 @@ function viewProfile() {
     html: `${profileCard()}
     <div class="sec">Promemoria</div>
     <div class="card"><button class="btn full" data-a="notifForm">🔔 Promemoria: impostazioni</button></div>
+    ${typeof syncCard === 'function' ? syncCard() : ''}
     <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · Versione ${APP_VERSION}</p>`
   };
 }

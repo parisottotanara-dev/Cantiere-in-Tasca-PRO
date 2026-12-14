@@ -612,7 +612,7 @@ function viewRiepilogo() {
         <button class="btn" data-a="openRecap" data-id="week">Prossima settimana</button>
         <button class="btn" data-a="openRecap" data-id="month">Prossimo mese</button></div>
       <button class="btn full" data-a="notifForm">🔔 Promemoria e pianificazione: impostazioni</button></div>
-    ${!isBoss() ? profileCard() : `
+    ${!isBoss() ? profileCard() + (typeof syncCard === 'function' ? syncCard() : '') : `
     <div class="sec">Preventivi</div>
     <div class="card"><div class="small muted">${biz().name ? 'Intestazione: <b style="color:var(--text)">' + esc(biz().name) + '</b>' : 'Inserisci il tuo nome, P.IVA e contatti: compariranno in alto in ogni preventivo.'}</div>
       <button class="btn full" data-a="bizForm">Intestazione documenti</button></div>

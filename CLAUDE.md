@@ -12,7 +12,7 @@
 - Si lavora e si pubblica direttamente su `main` (niente pull request). Push: `git -c push.negotiate=true push -q origin main`; un avviso "repository moved" o "push negotiation failed" non vuol dire che non sia andato. Controlla con `git ls-remote origin main`.
 - Controllo della pubblicazione: `gh api "repos/parisottotanara-dev/Cantiere-in-Tasca-PRO/actions/runs?per_page=1" --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
 - Dalla sandbox il sito pubblicato **non si apre** (proxy), e nemmeno `apis.google.com`: prova in locale con `python3 -m http.server 8805` e Playwright (già installato).
-- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO` (aggiorna/aggiungi prove quando cambi i permessi).
+- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO`; se tocchi `sync.js` anche `tests/impresa_test.js` (29 OK, serve il simulatore) (aggiorna/aggiungi prove quando cambi i permessi).
 - Nomi delle memorie propri della PRO (stesso dominio delle altre app): `citpro.data.v1`, `citpro.where`, `citpro.me`, IndexedDB `cantiere-pro`, cache `citpro-…`. Non usare mai i nomi `cit.…` dell'app base.
 
 ## Com'è fatta
@@ -31,16 +31,25 @@
 - Il responsabile di cantiere di base **non vede i preventivi** (contengono prezzi e lui di base i prezzi non li vede); il titolare può attivarli.
 - La regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**: tolta nella v2, come nell'app base (v11). Quando si riaccende l'account, l'accesso con Google va comunque fatto provare al titolare sul telefono.
 
-## Regole del database per l'impresa (preparate, NON ancora pubblicate né usate dall'app)
+## Regole del database per l'impresa (preparate, NON ancora pubblicate)
 - **Deciso (14/12/2026): progetto Firebase separato** per la PRO (`cantiere-in-tasca-pro`, da creare dal titolare con GUIDA-ACCOUNT.md). `firestore.rules` contiene solo `companies/{cid}/…`; tutto il resto è chiuso. Non pubblicarle mai nel progetto `cantiere-in-tasca` dell'app base.
 - `companies/{cid}` {name, owner}; `members/{uid}` {uid, mid (id in team.members), name, email, role, lv (permessi già calcolati ruolo+eccezioni), active, code}, scritti solo dal titolare.
 - **Inviti con codice** (deciso dal titolare: link da mandare su WhatsApp): `invites/{code}` {mid, name, role, lv, exp}, codice casuale di 20-64 lettere/numeri, uno per persona, monouso, scade dopo 24 ore (le regole rifiutano exp oltre 25 ore). Chi ha il link entra con un invio unico (batch): crea `members/{suo uid}` copiando l'invito identico (+ `code`) e cancella l'invito. Nessuno può elencare i codici tranne il titolare.
 - Schede: una raccolta per tipo `companies/{cid}/<tipo>/{id}` con {j, ts, del, crew, by}. `crew` = mid di responsabile/squadra/autore (o `'*'` = tutti); chi vede "solo i suoi lavori" scarica con `where('crew','array-contains-any',[mioMid,'*'])`.
-- Prezzi e clienti in schede separate: `jobs_c` (cliente), `jobs_p` (importo, pagato, rate), `materials_p` (prezzo), `bolle_p` (importo). L'app dovrà dividere/riunire le schede nella sincronizzazione.
+- Prezzi e clienti in schede separate: `jobs_c` (cliente), `jobs_p` (importo, pagato, rate), `materials_p` (prezzo), `bolle_p` (importo).
 - Prova: `tests/regole_test.js` con l'emulatore Firestore (istruzioni in testa al file) → 91 OK, 0 KO. L'emulatore non accetta `? :` nelle regole: usare `&&`/`||`.
 
+## Account dell'impresa nell'app (`sync.js`, scritto e provato col simulatore, spento finché `FB_CONFIG` è null)
+- `sync.js` è SOLO per l'impresa (niente più `users/…`). Dopo l'accesso (Google o email): se c'è un invito lo accetta, altrimenti cerca l'impresa con `collectionGroup('members')`, altrimenti chiede "Crea l'impresa (sono il titolare)" o "Entra con l'invito" (incolla link/codice).
+- Link d'invito: `…/#invito=<cid>.<codice>`; all'apertura si salva in localStorage `citpro.invite` e si toglie dall'indirizzo; il benvenuto mostra "Ti hanno invitato". Il titolare lo crea dalla pagina della persona ("Invita su WhatsApp" apre `wa.me/<telefono>?text=…`, oppure "Copia l'invito").
+- Divisione delle schede: `CO_SPLIT` (jobs: c=client,phone; p=amount,paid,paidDate,payMethod,rate · materials: p=unitCost · bolle: p=amount,pay,showAmount). `crew` da `coCrew()`. Impronte su JSON con campi ordinati + crew. Vince l'ultimo invio per ogni parte.
+- Permessi lato app in `coCanRead`/`coCanWrite` (copia delle regole): se cambi le regole cambia anche lì. Il titolare tiene aggiornati `members/{uid}` (nome, ruolo, lv, attivo) con `coSyncMembers()`; persona tolta o non attiva → sul suo telefono i dati vengono cancellati.
+- Con l'account `me()` è la persona collegata (`coMid()`): "Vedi l'app come…" resta solo al titolare.
+- Prova: avvia il simulatore (`firebase emulators:start --only auth,firestore --project demo-pro`, porte auth 9099 e firestore 8085, con `firestore.rules`), poi `node tests/impresa_test.js http://localhost:8805/` → 29 OK, 0 KO. In locale il simulatore si accende con localStorage `citpro.emu=1` (vedi fondo di `firebase-config.js`, vale solo su localhost). Il proxy blocca `wa.me` e `apis.google.com`: la prova finge wa.me e usa l'accesso con email.
+- Per accenderlo davvero: il titolare crea il progetto Firebase della PRO (GUIDA-ACCOUNT.md), attiva Google ed email/password, pubblica `firestore.rules`; poi si mette la sua configurazione in `FB_CONFIG`.
+
 ## Prossimi passi (da concordare col titolare)
-1. **Account aziendale**: dati dell'impresa condivisi in `companies/{id}/…`, inviti via email, ognuno entra dal suo telefono; regole Firestore che fanno rispettare i permessi anche dal server (per esempio prezzi in documenti separati che l'operaio non può leggere). Il titolare dovrà pubblicare le nuove regole nella console Firebase.
+1. **Account aziendale**: app e regole pronte (vedi sopra); manca il progetto Firebase della PRO e la prova vera su due telefoni (titolare = amico idraulico, operaio = il titolare del progetto).
 2. Ore per persona (foglio presenze), approvate dal responsabile.
 3. Registro "chi ha fatto cosa".
 - Posizione degli operai: niente GPS automatico (Statuto dei lavoratori, art. 4); al massimo "sono arrivato" premuto da loro.
