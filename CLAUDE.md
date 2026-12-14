@@ -31,6 +31,13 @@
 - Il responsabile di cantiere di base **non vede i preventivi** (contengono prezzi e lui di base i prezzi non li vede); il titolare può attivarli.
 - **Problema noto da risolvere prima dell'account**: la regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**; nell'app base è stata tolta (v11). Qui c'è ancora: va sistemata (o tolta) prima di riaccendere l'account, e l'accesso con Google va fatto provare al titolare sul telefono.
 
+## Regole del database per l'impresa (preparate, NON ancora pubblicate né usate dall'app)
+- `firestore.rules` = blocco `users/…` dell'app base (invariato) + blocco `companies/{cid}/…` della PRO.
+- `companies/{cid}` {name, owner}; `members/{uid}` {uid, mid (id in team.members), name, email, role, lv (permessi già calcolati ruolo+eccezioni), active}, scritti solo dal titolare; `invites/{email}` creati dal titolare, l'invitato (email verificata) li accetta copiandoli identici nel suo `members/{uid}`.
+- Schede: una raccolta per tipo `companies/{cid}/<tipo>/{id}` con {j, ts, del, crew, by}. `crew` = mid di responsabile/squadra/autore (o `'*'` = tutti); chi vede "solo i suoi lavori" scarica con `where('crew','array-contains-any',[mioMid,'*'])`.
+- Prezzi e clienti in schede separate: `jobs_c` (cliente), `jobs_p` (importo, pagato, rate), `materials_p` (prezzo), `bolle_p` (importo). L'app dovrà dividere/riunire le schede nella sincronizzazione.
+- Prova: `tests/regole_test.js` con l'emulatore Firestore (istruzioni in testa al file) → 88 OK, 0 KO. L'emulatore non accetta `? :` nelle regole: usare `&&`/`||`.
+
 ## Prossimi passi (da concordare col titolare)
 1. **Account aziendale**: dati dell'impresa condivisi in `companies/{id}/…`, inviti via email, ognuno entra dal suo telefono; regole Firestore che fanno rispettare i permessi anche dal server (per esempio prezzi in documenti separati che l'operaio non può leggere). Il titolare dovrà pubblicare le nuove regole nella console Firebase.
 2. Ore per persona (foglio presenze), approvate dal responsabile.

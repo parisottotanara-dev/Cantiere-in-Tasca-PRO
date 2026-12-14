@@ -25,38 +25,10 @@ Se a un certo punto la console propone un piano a pagamento ("Blaze") o una prov
 2. Se chiede l'edizione, lascia **Standard**.
 3. Posizione: **eur3 (Europe)**. Attenzione: non si può cambiare dopo.
 4. Scegli **Avvia in modalità di produzione** → Crea.
-5. Apri la scheda **Regole**, cancella tutto e incolla esattamente questo, poi **Pubblica**:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
-    // Schede (lavori, fatture, dichiarazioni…): users/<utente>/items/<tipo>~<id>
-    match /users/{uid}/items/{doc} {
-      allow read: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^(settings|jobs|quotes|todo|bolle|fatture|materials|moves|manut|dico)~[A-Za-z0-9_-]{1,64}$')
-        && request.resource.data.keys().hasOnly(['j', 'ts', 'del'])
-        && request.resource.data.j is string && request.resource.data.j.size() < 1000000
-        && request.resource.data.del is bool
-        && request.resource.data.ts == request.time;
-      allow delete: if false;
-    }
-    // Foto e file allegati, divisi in pezzi: users/<utente>/att/<id>_<n>
-    match /users/{uid}/att/{doc} {
-      allow read, delete: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
-        && request.resource.data.keys().hasOnly(['d', 'n', 'i'])
-        && request.resource.data.d is string && request.resource.data.d.size() <= 700000
-        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 400
-        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n;
-    }
-  }
-}
-```
-(Le stesse regole sono nel file `firestore.rules`.)
+5. Apri la scheda **Regole**, cancella tutto e incolla **tutto il contenuto del file `firestore.rules`**
+   (su GitHub: apri il file, tasto "Copia" in alto a destra), poi **Pubblica**.
+   Il file contiene sia le regole dell'app per artigiani (`users/…`) sia quelle delle imprese (`companies/…`):
+   così, se il progetto Firebase è lo stesso, l'app per artigiani continua a funzionare.
 Vuol dire: ognuno legge e scrive solo i propri dati, nessun altro può vederli; e si possono salvare solo le schede dell'app (niente file estranei, niente documenti giganti, niente date false), così nessuno può usare il database per altro.
 
 ## 4. Collegare l'app
