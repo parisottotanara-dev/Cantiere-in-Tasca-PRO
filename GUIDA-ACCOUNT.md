@@ -54,12 +54,12 @@ Le regole del passo 3 fanno sì che ognuno veda solo i propri dati.
 Il codice di un'app web si può sempre scaricare: la protezione vera sta qui, nei servizi.
 1. **Regole del database**: se le avevi già pubblicate prima di dicembre 2026, ripubblica quelle del passo 3.5 (sono più severe).
 2. **Chiave limitata al tuo sito** (così una copia dell'app messa su un altro sito non può usare il tuo database):
-   console.cloud.google.com → in alto scegli il progetto `cantiere-in-tasca` → **API e servizi → Credenziali** →
+   console.cloud.google.com → in alto scegli il progetto `cantiere-in-tasca-pro` → **API e servizi → Credenziali** →
    apri **Browser key (auto created by Firebase)** → **Restrizioni dell'applicazione: Siti web** → aggiungi
-   `https://parisottotanara-dev.github.io/*` e `https://cantiere-in-tasca.firebaseapp.com/*` → **Salva**.
+   `https://parisottotanara-dev.github.io/*` e `https://cantiere-in-tasca-pro.firebaseapp.com/*` → **Salva**.
    (Se un giorno l'app avrà un dominio suo, va aggiunto anche quello.)
 3. **Domini autorizzati** (Authentication → Impostazioni → Domini autorizzati): lascia solo
-   `parisottotanara-dev.github.io` e `cantiere-in-tasca.firebaseapp.com`; **togli `localhost`** se c'è.
+   `parisottotanara-dev.github.io` e `cantiere-in-tasca-pro.firebaseapp.com`; **togli `localhost`** se c'è.
 4. **Password** (Authentication → Impostazioni → Criteri per le password): lunghezza minima **8**, richiedi
    **lettere e numeri** → Salva. Nella stessa pagina lascia attiva la **Protezione dall'enumerazione delle email**.
 5. **Verifica in due passaggi** sull'account Google del titolare (myaccount.google.com → Sicurezza) e
