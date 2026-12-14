@@ -1,27 +1,203 @@
 rules_version = '2';
+/* Regole del database di Cantiere in Tasca PRO.
+   Vanno pubblicate nel progetto Firebase della PRO, che è separato da quello dell'app per artigiani:
+   così i dati delle imprese non si mescolano mai con quelli degli artigiani.
+   companies/<impresa>/… → i dati di un'impresa, condivisi tra le persone della squadra,
+   ognuna con i permessi decisi dal titolare. Tutto il resto è chiuso. */
 service cloud.firestore {
   match /databases/{database}/documents {
-    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
-    // Schede (lavori, fatture, dichiarazioni…): users/<utente>/items/<tipo>~<id>
-    match /users/{uid}/items/{doc} {
-      allow read: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^(settings|jobs|quotes|todo|bolle|fatture|materials|moves|manut|dico)~[A-Za-z0-9_-]{1,64}$')
-        && request.resource.data.keys().hasOnly(['j', 'ts', 'del'])
-        && request.resource.data.j is string && request.resource.data.j.size() < 1000000
-        && request.resource.data.del is bool
-        && request.resource.data.ts == request.time;
-      allow delete: if false;
+
+    /* =================== Impresa condivisa ===================
+       companies/{cid}                  scheda dell'impresa: { name, owner (uid del titolare), created }
+       companies/{cid}/members/{uid}    una persona che è entrata: { uid, mid, name, email, role, lv, active, code }
+                                        mid = il suo id nella squadra dell'app (team.members[].id)
+                                        lv  = i suoi permessi già calcolati (ruolo + eccezioni), es. {prezzi: 0, bolle: 2}
+                                        Li scrive solo il titolare (lo fa l'app quando cambia la squadra).
+       companies/{cid}/invites/{code}   invito creato dal titolare: { mid, name, role, lv, exp }
+                                        code = codice segreto lungo (almeno 20 lettere e numeri a caso), che
+                                        il titolare manda con un link, per esempio su WhatsApp. Chi apre il
+                                        link ed entra (con Google o email) diventa quella persona della squadra.
+                                        Vale una volta sola e per 24 ore (exp).
+       companies/{cid}/<tipo>/{id}      le schede, una raccolta per tipo: { j, ts, del, crew, by }
+                                        j    = la scheda (testo JSON)
+                                        crew = id squadra (mid) di chi la può vedere se vede "solo i suoi
+                                               lavori": responsabile, squadra e chi l'ha creata;
+                                               '*' = tutti (per esempio un "da ordinare" non legato a un lavoro)
+                                        by   = uid di chi l'ha creata
+       companies/{cid}/att/{id}         foto e allegati a pezzi: { d, n, i, by }
+
+       Prezzi e dati dei clienti stanno in schede separate (jobs_p, jobs_c, materials_p, bolle_p),
+       così chi non ha il permesso non li può leggere nemmeno "smontando" l'app. */
+
+    function signed() { return request.auth != null; }
+    function company(cid) { return get(/databases/$(database)/documents/companies/$(cid)).data; }
+    function isOwner(cid) { return signed() && company(cid).owner == request.auth.uid; }
+    function memberPath(cid) { return /databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid); }
+    function meData(cid) { return get(memberPath(cid)).data; }
+    // persona attiva dell'impresa (il titolare lo è sempre)
+    function active(cid) { return signed() && (isOwner(cid) || (exists(memberPath(cid)) && meData(cid).active == true)); }
+    // ha almeno il livello n in quel permesso (il titolare ha sempre tutto)
+    function ge(cid, area, n) { return isOwner(cid) || meData(cid).lv.get(area, 0) >= n; }
+    // la scheda è "sua" (o di tutti), oppure lui vede tutti i lavori
+    function linkedTo(cid, d) { return ge(cid, 'vede', 1) || d.crew.hasAny([meData(cid).mid, '*']); }
+
+    function validItem(id) {
+      let d = request.resource.data;
+      return id.matches('^[A-Za-z0-9_-]{1,64}$')
+        && d.keys().hasOnly(['j', 'ts', 'del', 'crew', 'by'])
+        && d.j is string && d.j.size() < 1000000
+        && d.del is bool
+        && d.ts == request.time
+        && d.crew is list && d.crew.size() <= 60
+        && d.by is string;
     }
-    // Foto e file allegati, divisi in pezzi: users/<utente>/att/<id>_<n>
-    match /users/{uid}/att/{doc} {
-      allow read, delete: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
-        && request.resource.data.keys().hasOnly(['d', 'n', 'i'])
-        && request.resource.data.d is string && request.resource.data.d.size() <= 700000
-        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 400
-        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n;
+    // chi crea firma la scheda; dopo, l'autore non cambia
+    function author() {
+      return (resource == null && request.resource.data.by == request.auth.uid)
+        || (resource != null && request.resource.data.by == resource.data.by);
+    }
+    // eliminare (segnaposto "del") chiede un livello a parte
+    function deleting() { return request.resource.data.del == true && (resource == null || resource.data.del != true); }
+    function crewSame() { return resource != null && request.resource.data.crew == resource.data.crew; }
+
+    // ----- chi legge cosa -----
+    function canRead(cid, k) {
+      let d = resource.data;
+      return k == 'settings'
+        || (k == 'jobs' && linkedTo(cid, d))
+        || (k == 'jobs_c' && ge(cid, 'clienti', 1) && linkedTo(cid, d))
+        || (k == 'jobs_p' && ge(cid, 'prezzi', 1) && linkedTo(cid, d))
+        || (k == 'materials' && (ge(cid, 'materiali', 1) || ge(cid, 'lavori', 1)) && linkedTo(cid, d))
+        || (k == 'materials_p' && ge(cid, 'prezzi', 1) && (ge(cid, 'materiali', 1) || ge(cid, 'lavori', 1)) && linkedTo(cid, d))
+        || (k == 'todo' && ge(cid, 'materiali', 1) && linkedTo(cid, d))
+        || (k == 'bolle' && ge(cid, 'bolle', 1) && linkedTo(cid, d))
+        || (k == 'bolle_p' && ge(cid, 'bolle', 1) && ge(cid, 'prezzi', 1) && linkedTo(cid, d))
+        || (k == 'quotes' && ge(cid, 'preventivi', 1))
+        || (k == 'fatture' && ge(cid, 'fatture', 1))
+        || (k == 'moves' && ge(cid, 'conti', 1))
+        || (k == 'manut' && ge(cid, 'manut', 1))
+        || (k == 'dico' && ge(cid, 'dico', 1));
+    }
+    // ----- chi scrive cosa (la scheda deve restare visibile a chi la scrive) -----
+    function canWrite(cid, k) {
+      let ok = (resource == null || linkedTo(cid, resource.data)) && linkedTo(cid, request.resource.data);
+      let del = deleting();
+      return (k == 'settings' && isOwner(cid))
+        || (k == 'jobs' && ok && (ge(cid, 'lavori', 2)
+            // l'operaio segna ore, foto e attività sui suoi lavori, ma non crea, non elimina e non cambia la squadra
+            || (ge(cid, 'lavori', 1) && crewSame() && !del)))
+        || (k == 'jobs_c' && ok && ge(cid, 'clienti', 1) && ge(cid, 'lavori', 2))
+        || (k == 'jobs_p' && ok && ge(cid, 'prezzi', 1) && (ge(cid, 'lavori', 2) || ge(cid, 'conti', 2)))
+        || (k == 'materials' && ok && (ge(cid, 'materiali', 2) || (ge(cid, 'lavori', 1) && !del)))
+        || (k == 'materials_p' && ok && ge(cid, 'prezzi', 1) && (ge(cid, 'materiali', 2) || ge(cid, 'lavori', 1)))
+        || (k == 'todo' && ok && ge(cid, 'materiali', 1))
+        || (k == 'bolle' && ok && ge(cid, 'bolle', 2) && (!del || ge(cid, 'bolle', 3)))
+        || (k == 'bolle_p' && ok && ge(cid, 'prezzi', 1) && ge(cid, 'bolle', 2))
+        || (k == 'quotes' && ge(cid, 'preventivi', 2) && (!del || ge(cid, 'preventivi', 3)))
+        || (k == 'fatture' && ge(cid, 'fatture', 2))
+        || (k == 'moves' && ge(cid, 'conti', 2))
+        || (k == 'manut' && ge(cid, 'manut', 2))
+        || (k == 'dico' && ge(cid, 'dico', 2));
+    }
+
+    match /companies/{cid} {
+      allow read: if active(cid);
+      // chiunque abbia un accesso può aprire la sua impresa (ne diventa il titolare)
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'created'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.created == request.time;
+      allow update: if isOwner(cid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200;
+      allow delete: if false;
+
+      // ----- Le persone -----
+      match /members/{uid} {
+        allow get: if signed() && (request.auth.uid == uid || isOwner(cid));
+        allow list: if isOwner(cid);
+        // il titolare aggiunge, cambia i permessi, sospende o toglie le persone (non sé stesso)
+        allow update, delete: if isOwner(cid) && uid != request.auth.uid
+          && (request.method == 'delete' || validMember(uid));
+        allow create: if signed() && validMember(uid) && (
+          // il titolare registra sé stesso (anche nello stesso invio che crea l'impresa)
+          (uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/companies/$(cid)).data.owner == uid
+            && request.resource.data.mid == 'titolare')
+          // il titolare aggiunge qualcuno direttamente
+          || (isOwner(cid) && uid != request.auth.uid && request.resource.data.mid != 'titolare')
+          // chi è stato invitato accetta l'invito: copia esattamente quello che ha deciso il titolare
+          || (uid == request.auth.uid && accepting(cid)));
+        function validMember(uid) {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'mid', 'name', 'email', 'role', 'lv', 'active', 'code'])
+            && d.code is string && d.code.size() <= 64
+            && d.uid == uid && d.mid is string && d.mid.size() <= 64
+            && d.name is string && d.name.size() <= 200
+            && d.email is string && d.email.size() <= 200
+            && d.role is string && d.role.size() <= 64
+            && d.lv is map && d.active is bool;
+        }
+        // accetta l'invito: copia esattamente quello che ha deciso il titolare e, nello stesso invio,
+        // cancella l'invito, così nessun altro lo può riusare
+        function accepting(cid) {
+          let d = request.resource.data;
+          let invPath = /databases/$(database)/documents/companies/$(cid)/invites/$(d.code);
+          let inv = get(invPath).data;
+          return d.code is string && d.code.size() >= 20
+            && exists(invPath) && !existsAfter(invPath)
+            && request.time < inv.exp
+            && d.mid == inv.mid && d.name == inv.name && d.role == inv.role && d.lv == inv.lv
+            && d.active == true && inv.mid != 'titolare';
+        }
+      }
+
+      // ----- Inviti con codice (da mandare con un link) -----
+      match /invites/{code} {
+        // si apre solo conoscendo il codice; l'elenco lo vede solo il titolare
+        allow get: if signed() && (isOwner(cid) || code.size() >= 20);
+        allow list: if isOwner(cid);
+        allow create, update: if isOwner(cid)
+          && code.matches('^[A-Za-z0-9]{20,64}$')
+          && request.resource.data.keys().hasOnly(['mid', 'name', 'role', 'lv', 'exp'])
+          && request.resource.data.mid is string && request.resource.data.mid != 'titolare'
+          && request.resource.data.name is string && request.resource.data.name.size() <= 200
+          && request.resource.data.role is string && request.resource.data.role.size() <= 64
+          && request.resource.data.lv is map
+          && request.resource.data.exp is timestamp
+          && request.resource.data.exp <= request.time + duration.value(25, 'h'); // scade entro un giorno
+        // il titolare lo ritira; chi lo accetta lo cancella nello stesso invio in cui entra
+        allow delete: if isOwner(cid)
+          || (signed() && getAfter(/databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid)).data.code == code);
+      }
+
+      // ----- Foto e allegati a pezzi -----
+      match /att/{doc} {
+        // si legge solo conoscendo il nome (che sta nelle schede che uno può vedere); l'elenco solo il titolare
+        allow get: if active(cid);
+        allow list: if isOwner(cid);
+        allow create, update: if active(cid)
+          && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
+          && request.resource.data.keys().hasOnly(['d', 'n', 'i', 'by'])
+          && request.resource.data.d is string && request.resource.data.d.size() <= 700000
+          && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 400
+          && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n
+          && author();
+        allow delete: if isOwner(cid) || (active(cid) && resource.data.by == request.auth.uid);
+      }
+
+      // ----- Le schede (una raccolta per tipo) -----
+      match /{kind}/{id} {
+        allow read: if active(cid) && canRead(cid, kind);
+        allow create, update: if active(cid) && validItem(id) && author() && canWrite(cid, kind);
+        allow delete: if false; // si elimina con il segnaposto "del", così sparisce anche dagli altri telefoni
+      }
+    }
+
+    // Per trovare la propria impresa all'accesso
+    match /{path=**}/members/{uid} {
+      allow read: if signed() && resource.data.uid == request.auth.uid;
     }
   }
 }

@@ -1,6 +1,6 @@
 # Attivare "Account e sincronizzazione"
 
-> **PRO, fase 1:** l'account è spento (vedi README). Questa guida servirà per la fase 2, quando ci sarà l'account aziendale (con regole del database nuove, per le imprese).
+> **PRO:** l'account è ancora spento (vedi README). La PRO usa un **progetto Firebase tutto suo**, separato da quello dell'app per artigiani (deciso il 14/12/2026): così i dati delle imprese e quelli degli artigiani non si mescolano mai, e un errore da una parte non blocca l'altra. Si può usare lo stesso account Google.
 
 Serve una volta sola, circa 10 minuti, **dal computer**, con **l'account Google di chi gestisce l'app**
 (meglio un account dedicato all'attività: lì staranno i dati di tutti gli utenti). È gratis: non serve inserire carte di credito.
@@ -9,7 +9,7 @@ Se a un certo punto la console propone un piano a pagamento ("Blaze") o una prov
 ## 1. Creare il progetto
 1. Apri **console.firebase.google.com** ed entra con l'account Google del titolare.
 2. Tocca **Crea un progetto** (o "Inizia con un progetto Firebase").
-3. Nome: `cantiere-in-tasca` → Continua.
+3. Nome: `cantiere-in-tasca-pro` → Continua. (**Non** usare il progetto `cantiere-in-tasca`, che è quello dell'app per artigiani.)
 4. Gemini e **Google Analytics: disattivali** (non servono) → **Crea progetto** → Continua.
 
 ## 2. Accesso con email e con Google
@@ -25,39 +25,9 @@ Se a un certo punto la console propone un piano a pagamento ("Blaze") o una prov
 2. Se chiede l'edizione, lascia **Standard**.
 3. Posizione: **eur3 (Europe)**. Attenzione: non si può cambiare dopo.
 4. Scegli **Avvia in modalità di produzione** → Crea.
-5. Apri la scheda **Regole**, cancella tutto e incolla esattamente questo, poi **Pubblica**:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
-    // Schede (lavori, fatture, dichiarazioni…): users/<utente>/items/<tipo>~<id>
-    match /users/{uid}/items/{doc} {
-      allow read: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^(settings|jobs|quotes|todo|bolle|fatture|materials|moves|manut|dico)~[A-Za-z0-9_-]{1,64}$')
-        && request.resource.data.keys().hasOnly(['j', 'ts', 'del'])
-        && request.resource.data.j is string && request.resource.data.j.size() < 1000000
-        && request.resource.data.del is bool
-        && request.resource.data.ts == request.time;
-      allow delete: if false;
-    }
-    // Foto e file allegati, divisi in pezzi: users/<utente>/att/<id>_<n>
-    match /users/{uid}/att/{doc} {
-      allow read, delete: if mine(uid);
-      allow create, update: if mine(uid)
-        && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
-        && request.resource.data.keys().hasOnly(['d', 'n', 'i'])
-        && request.resource.data.d is string && request.resource.data.d.size() <= 700000
-        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 400
-        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n;
-    }
-  }
-}
-```
-(Le stesse regole sono nel file `firestore.rules`.)
-Vuol dire: ognuno legge e scrive solo i propri dati, nessun altro può vederli; e si possono salvare solo le schede dell'app (niente file estranei, niente documenti giganti, niente date false), così nessuno può usare il database per altro.
+5. Apri la scheda **Regole**, cancella tutto e incolla **tutto il contenuto del file `firestore.rules`**
+   (su GitHub: apri il file, tasto "Copia" in alto a destra), poi **Pubblica**.
+Vuol dire: ogni impresa vede solo i suoi dati; dentro l'impresa ognuno legge e scrive solo quello che il titolare gli permette (per esempio l'operaio non può leggere prezzi e clienti, nemmeno "smontando" l'app); e si possono salvare solo le schede dell'app, così nessuno può usare il database per altro.
 
 ## 4. Collegare l'app
 1. In alto a sinistra, ingranaggio ⚙️ → **Impostazioni progetto**.
@@ -84,12 +54,12 @@ Le regole del passo 3 fanno sì che ognuno veda solo i propri dati.
 Il codice di un'app web si può sempre scaricare: la protezione vera sta qui, nei servizi.
 1. **Regole del database**: se le avevi già pubblicate prima di dicembre 2026, ripubblica quelle del passo 3.5 (sono più severe).
 2. **Chiave limitata al tuo sito** (così una copia dell'app messa su un altro sito non può usare il tuo database):
-   console.cloud.google.com → in alto scegli il progetto `cantiere-in-tasca` → **API e servizi → Credenziali** →
+   console.cloud.google.com → in alto scegli il progetto `cantiere-in-tasca-pro` → **API e servizi → Credenziali** →
    apri **Browser key (auto created by Firebase)** → **Restrizioni dell'applicazione: Siti web** → aggiungi
-   `https://parisottotanara-dev.github.io/*` e `https://cantiere-in-tasca.firebaseapp.com/*` → **Salva**.
+   `https://parisottotanara-dev.github.io/*` e `https://cantiere-in-tasca-pro.firebaseapp.com/*` → **Salva**.
    (Se un giorno l'app avrà un dominio suo, va aggiunto anche quello.)
 3. **Domini autorizzati** (Authentication → Impostazioni → Domini autorizzati): lascia solo
-   `parisottotanara-dev.github.io` e `cantiere-in-tasca.firebaseapp.com`; **togli `localhost`** se c'è.
+   `parisottotanara-dev.github.io` e `cantiere-in-tasca-pro.firebaseapp.com`; **togli `localhost`** se c'è.
 4. **Password** (Authentication → Impostazioni → Criteri per le password): lunghezza minima **8**, richiedi
    **lettere e numeri** → Salva. Nella stessa pagina lascia attiva la **Protezione dall'enumerazione delle email**.
 5. **Verifica in due passaggi** sull'account Google del titolare (myaccount.google.com → Sicurezza) e
