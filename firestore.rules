@@ -17,7 +17,7 @@ service cloud.firestore {
                                         code = codice segreto lungo (almeno 20 lettere e numeri a caso), che
                                         il titolare manda con un link, per esempio su WhatsApp. Chi apre il
                                         link ed entra (con Google o email) diventa quella persona della squadra.
-                                        Vale una volta sola e fino alla scadenza (exp).
+                                        Vale una volta sola e per 24 ore (exp).
        companies/{cid}/<tipo>/{id}      le schede, una raccolta per tipo: { j, ts, del, crew, by }
                                         j    = la scheda (testo JSON)
                                         crew = id squadra (mid) di chi la può vedere se vede "solo i suoi
@@ -165,7 +165,8 @@ service cloud.firestore {
           && request.resource.data.name is string && request.resource.data.name.size() <= 200
           && request.resource.data.role is string && request.resource.data.role.size() <= 64
           && request.resource.data.lv is map
-          && request.resource.data.exp is timestamp;
+          && request.resource.data.exp is timestamp
+          && request.resource.data.exp <= request.time + duration.value(25, 'h'); // scade entro un giorno
         // il titolare lo ritira; chi lo accetta lo cancella nello stesso invio in cui entra
         allow delete: if isOwner(cid)
           || (signed() && getAfter(/databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid)).data.code == code);

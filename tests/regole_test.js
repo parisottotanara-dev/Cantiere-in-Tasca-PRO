@@ -43,7 +43,7 @@ const LV = {
 
   // ---------- Inviti con codice (link su WhatsApp) ----------
   const { Timestamp } = require('firebase/firestore');
-  const fra7 = Timestamp.fromMillis(Date.now() + 7 * 864e5), ieri = Timestamp.fromMillis(Date.now() - 864e5);
+  const fra7 = Timestamp.fromMillis(Date.now() + 864e5), ieri = Timestamp.fromMillis(Date.now() - 864e5);
   const inv = (mid, name, role, lv, exp = fra7) => ({ mid, name, role, lv, exp });
   const K = { amm: 'AmmCodiceSegreto12345', capo: 'CapoCodiceSegreto1234', op: 'OpCodiceSegreto123456', op2: 'Op2CodiceSegreto12345', vecchio: 'VecchioCodiceScaduto1' };
   await t('il titolare crea il codice per l\'amministrazione', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.amm), inv('amm', 'Giulia', 'amministrazione', LV.amm))));
@@ -51,6 +51,7 @@ const LV = {
   await t('il titolare crea il codice per l\'operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.op), inv('op1', 'Luca', 'operaio', LV.op))));
   await t('il titolare crea il codice per un secondo operaio', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.op2), inv('op2', 'Paolo', 'operaio', LV.op))));
   await t('il titolare crea un codice già scaduto (prova)', assertSucceeds(setDoc(doc(boss, 'companies', C, 'invites', K.vecchio), inv('op3', 'Ugo', 'operaio', LV.op, ieri))));
+  await t('codici che durano più di un giorno rifiutati', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'SettimanaCodice123456'), inv('op3', 'Ugo', 'operaio', LV.op, Timestamp.fromMillis(Date.now() + 7 * 864e5)))));
   await t('codici corti (facili da indovinare) rifiutati', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'abc123'), inv('op3', 'Ugo', 'operaio', LV.op))));
   await t('nessun codice per diventare titolare', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'TitolareCodice1234567'), inv('titolare', 'X', 'titolare', {}))));
   await t('l\'operaio non si crea codici da solo', assertFails(setDoc(doc(op, 'companies', C, 'invites', 'FalsoCodice123456789'), inv('x', 'X', 'operaio', LV.amm))));
