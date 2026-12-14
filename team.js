@@ -197,24 +197,50 @@ function viewTeamPage(page) {
   if (kind === 'role' && roleOf(id)) return viewRole(roleOf(id));
   const t = team();
   const byRole = r => t.members.filter(m => m.role === r).length;
-  const people = t.members.slice().sort((a, b) => (a.role === BOSS ? -1 : b.role === BOSS ? 1 : 0) || (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'it'));
+  const order = r => r === BOSS ? 0 : 1 + Math.max(0, t.roles.findIndex(x => x.id === r));
+  const people = t.members.slice().sort((a, b) => order(a.role) - order(b.role) || (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'it'));
+  const levels = [{ id: BOSS, name: 'Titolare' }, ...t.roles];
   return {
     title: 'Squadra e permessi',
-    html: `<div class="hint">Qui decidi <b>chi fa parte dell'impresa</b> e <b>cosa può fare</b>. Tu, come titolare, vedi e fai tutto.
-      Ogni persona prende i permessi del suo ruolo; se serve, per una singola persona puoi cambiarne qualcuno.</div>
+    html: `<div class="hint">Qui decidi <b>chi fa parte dell'impresa</b> e <b>cosa può vedere e fare</b> ognuno.
+      Dall'alto in basso: il titolare vede tutto, poi ogni ruolo vede solo quello che gli serve. Tocca un ruolo per cambiarlo.</div>
+    <div class="sec">Chi vede cosa</div>
+    ${levels.map((r, i) => roleTier(r, i + 1, t.members.filter(m => m.role === r.id && m.active !== false))).join('')}
+    <button class="btn full" data-a="roleNew">+ Nuovo ruolo</button>
     <div class="sec">Persone (${activeMembers().length} attive)</div>
     <div class="list">${people.map(m => `<button class="item" data-a="memberOpen" data-id="${esc(m.id)}">
       <div class="main"><div class="t">${esc(m.name)}${m.active === false ? ' <span class="chip">Disattivato</span>' : ''}</div>
       <div class="s">${[m.p && Object.keys(m.p).length ? 'con eccezioni' : '', m.phone].filter(Boolean).map(esc).join(' · ') || (m.role === BOSS ? 'vede e fa tutto' : 'permessi del ruolo')}</div></div>
       <div class="r"><span class="chip ${m.role === BOSS ? 'amber' : 'blue'}">${m.role === BOSS ? 'Titolare' : esc(roleName(m.role))}</span></div></button>`).join('')}
       <button class="item" data-a="memberNew" style="color:var(--accent);font-weight:600;justify-content:center">+ Aggiungi persona</button></div>
-    <div class="sec">Ruoli</div>
-    <div class="list">${t.roles.map(r => `<button class="item" data-a="roleOpen" data-id="${esc(r.id)}">
-      <div class="main"><div class="t">${esc(r.name)}</div><div class="s">${byRole(r.id)} person${byRole(r.id) === 1 ? 'a' : 'e'} · ${esc(roleSummary(r.id))}</div></div></button>`).join('')}
-      <button class="item" data-a="roleNew" style="color:var(--accent);font-weight:600;justify-content:center">+ Nuovo ruolo</button></div>
     <p class="muted small" style="margin:0 4px">Per ora i dati sono su questo telefono: con "Vedi l'app come…" (dentro ogni persona) controlli cosa vedrà.
       Con l'account aziendale ognuno entrerà dal suo telefono con il suo accesso.</p>`
   };
+}
+/** Nomi brevi delle voci, per il riassunto di ogni ruolo */
+const AREA_SHORT = { lavori: 'Lavori', clienti: 'Clienti', prezzi: 'Prezzi e guadagni', preventivi: 'Preventivi', bolle: 'Bolle', materiali: 'Materiali', fatture: 'Fatture', conti: 'Incassi e spese', manut: 'Manutenzioni', dico: 'Dichiarazioni di conformità' };
+/** Riassunto di un ruolo: cosa gestisce, cosa fa in parte, cosa non vede */
+function roleGroups(rid) {
+  const full = [], part = [], none = [];
+  PERM_AREAS.filter(a => a.k !== 'vede').forEach(a => {
+    const v = roleLvl(rid, a.k), name = AREA_SHORT[a.k] || a.t;
+    if (v === areaMax(a.k)) full.push(name);
+    else if (v === 0 && /^(Niente|Non li vede)$/.test(a.l[0])) none.push(name);
+    else part.push(`${name}: ${a.l[v].toLowerCase()}`);
+  });
+  return { full, part, none };
+}
+/** Un gradino della gerarchia: il ruolo, chi ce l'ha e cosa vede */
+function roleTier(r, n, ppl) {
+  const boss = r.id === BOSS, g = boss ? null : roleGroups(r.id);
+  const row = (k, v) => v.length ? `<div class="tier-r"><b>${k}</b> ${v.map(esc).join(', ')}</div>` : '';
+  return `<button class="card tier" data-a="${boss ? 'memberOpen' : 'roleOpen'}" data-id="${esc(boss ? bossMember().id : r.id)}">
+    <div class="tier-h"><span class="tier-n">${n}</span><span class="tier-t">${esc(r.name)}</span><span class="chip ${boss ? 'amber' : 'blue'}">${ppl.length} person${ppl.length === 1 ? 'a' : 'e'}</span></div>
+    ${ppl.length ? `<div class="muted small">${ppl.map(m => esc(m.name)).join(', ')}</div>` : ''}
+    ${boss ? '<div class="tier-r"><b>Vede e fa tutto.</b> Decide i permessi degli altri.</div>'
+      : `<div class="tier-r"><b>Lavori che vede:</b> ${roleLvl(r.id, 'vede') ? 'tutti' : 'solo i suoi (dove è responsabile o in squadra)'}</div>
+      ${row('Gestisce:', g.full)}${row('In parte:', g.part)}${row('Non vede:', g.none)}`}
+  </button>`;
 }
 function roleSummary(rid) {
   const out = [];
@@ -317,10 +343,12 @@ function viewProfile() {
   };
 }
 function teamCard() {
-  const n = activeMembers().length;
-  return `<div class="sec">Squadra e permessi</div>
-    <div class="card"><div class="small muted">${n > 1 ? `${n} persone nell'impresa.` : 'Aggiungi chi lavora con te e scegli cosa può vedere e fare ognuno.'}</div>
-      <button class="btn solid full" data-a="teamOpen">👷 Squadra e permessi</button></div>`;
+  const t = team(), n = activeMembers().length;
+  const steps = ['Titolare', ...t.roles.map(r => r.name)];
+  return `<div class="card team-card"><h3>👷 Squadra e permessi</h3>
+      <div class="tier-path">${steps.map(esc).join(' <span class="muted">›</span> ')}</div>
+      <div class="small muted">${n > 1 ? `${n} persone nell'impresa. Qui scegli chi vede cosa.` : 'Aggiungi chi lavora con te e scegli cosa può vedere e fare ognuno.'}</div>
+      <button class="btn solid full" data-a="teamOpen">Apri squadra e permessi</button></div>`;
 }
 
 /* ---------- Pulsanti ---------- */

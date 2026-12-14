@@ -12,7 +12,7 @@
 - Si lavora e si pubblica direttamente su `main` (niente pull request). Push: `git -c push.negotiate=true push -q origin main`; un avviso "repository moved" o "push negotiation failed" non vuol dire che non sia andato. Controlla con `git ls-remote origin main`.
 - Controllo della pubblicazione: `gh api "repos/parisottotanara-dev/Cantiere-in-Tasca-PRO/actions/runs?per_page=1" --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
 - Dalla sandbox il sito pubblicato **non si apre** (proxy), e nemmeno `apis.google.com`: prova in locale con `python3 -m http.server 8805` e Playwright (già installato).
-- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `44 OK, 0 KO` (aggiorna/aggiungi prove quando cambi i permessi).
+- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO` (aggiorna/aggiungi prove quando cambi i permessi).
 - Nomi delle memorie propri della PRO (stesso dominio delle altre app): `citpro.data.v1`, `citpro.where`, `citpro.me`, IndexedDB `cantiere-pro`, cache `citpro-…`. Non usare mai i nomi `cit.…` dell'app base.
 
 ## Com'è fatta

@@ -1,7 +1,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '2';
+const APP_VERSION = '3';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -563,7 +563,7 @@ function periodRange() {
 const PERIODS = [['mese', 'Mese'], ['anno', 'Anno'], ['tutto', 'Tutto'], ['confronto', 'Confronto']];
 function viewRiepilogo() {
   if (!isBoss() && !can('conti')) return viewProfile();
-  if (S.period === 'confronto') return { title: 'Riepilogo', html: `<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>${viewCompare()}` };
+  if (S.period === 'confronto') return { title: 'Riepilogo', html: `${isBoss() ? teamCard() : ''}<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>${viewCompare()}` };
   const [from, to, label] = periodRange();
   const s = stats(from, to);
   // Classifiche
@@ -585,7 +585,7 @@ function viewRiepilogo() {
   const nav = S.period === 'tutto' ? `<div class="mnav"><strong>${label}</strong></div>` : monthNav(label, 'pPrev', 'pNext', 'pToday');
   return {
     title: 'Riepilogo',
-    html: `<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>
+    html: `${isBoss() ? teamCard() : ''}<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>
     ${nav}
     <div class="grid2">
       <div class="stat wide"><div class="l">Utile (entrate − uscite)</div><div class="v ${s.net >= 0 ? 'in' : 'out'}" style="font-size:30px">${eur(s.net)}</div></div>
@@ -612,7 +612,7 @@ function viewRiepilogo() {
         <button class="btn" data-a="openRecap" data-id="week">Prossima settimana</button>
         <button class="btn" data-a="openRecap" data-id="month">Prossimo mese</button></div>
       <button class="btn full" data-a="notifForm">🔔 Promemoria e pianificazione: impostazioni</button></div>
-    ${!isBoss() ? profileCard() : `${teamCard()}
+    ${!isBoss() ? profileCard() : `
     <div class="sec">Preventivi</div>
     <div class="card"><div class="small muted">${biz().name ? 'Intestazione: <b style="color:var(--text)">' + esc(biz().name) + '</b>' : 'Inserisci il tuo nome, P.IVA e contatti: compariranno in alto in ogni preventivo.'}</div>
       <button class="btn full" data-a="bizForm">Intestazione documenti</button></div>

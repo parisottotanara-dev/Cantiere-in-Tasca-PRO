@@ -372,3 +372,10 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .perm .chips{gap:6px}
 .perm .chipbox span{font-size:13px;padding:7px 11px;line-height:1.25}
 .perm-h{margin-top:6px}
+/* Squadra: gerarchia dei ruoli (PRO) */
+.card.tier{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin-bottom:10px}
+.tier-h{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.tier-n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;display:grid;place-items:center;font-size:14px}
+.tier-t{flex:1;font-weight:700;font-size:16px}
+.tier-r{font-size:13px;margin-top:6px;line-height:1.4}
+.tier-path{font-weight:600;margin:2px 0 8px;line-height:1.5}

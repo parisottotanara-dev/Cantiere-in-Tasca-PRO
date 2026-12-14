@@ -42,10 +42,15 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('titolare: vede i 3 lavori di oggi', ['Bagno Rossi', 'Caldaia Bianchi', 'Cantiere Verdi'].every(async x => true) && (await main()).includes('Caldaia Bianchi') && (await main()).includes('Bagno Rossi'));
   await click('.tab[data-id=riepilogo]');
   ok('titolare: scheda Squadra e permessi', await p.locator('[data-a=teamOpen]').count() === 1);
+  ok('squadra in cima al riepilogo, con la gerarchia', await p.evaluate(() => { const c = document.querySelector('#main .team-card'); return !!c && c === document.querySelector('#main').firstElementChild.closest('.team-card') && /Titolare.*Amministrazione.*Responsabile di cantiere.*Operaio/s.test(c.innerText); }));
   await click('[data-a=teamOpen]');
   const tp = await main();
   ok('pagina squadra: 5 persone e 3 ruoli', ['Giulia Ufficio', 'Marco Capo', 'Luca Operaio', 'Amministrazione', 'Responsabile di cantiere', 'Operaio'].every(x => tp.includes(x)), tp.slice(0, 200));
   await shot('1_squadra');
+  const tiers = await p.locator('.tier .tier-t').allInnerTexts();
+  ok('gerarchia in ordine', tiers.slice(0, 4).join('|') === 'Titolare|Amministrazione|Responsabile di cantiere|Operaio', tiers.join('|'));
+  const tierTxt = await p.locator('.tier').allInnerTexts();
+  ok('gerarchia: cosa vede ogni ruolo', /Vede e fa tutto/.test(tierTxt[0]) && /Gestisce:.*Fatture/.test(tierTxt[1]) && /Non vede:.*Prezzi/.test(tierTxt[2]) && /solo i suoi/.test(tierTxt[3]) && /Marco Capo/.test(tierTxt[2]), tierTxt[2]);
   // nuovo ruolo da copia
   await click('[data-a=roleNew]');
   ok('nuovo ruolo creato', await p.evaluate(() => team().roles.some(r => r.name === 'Magazziniere')));
