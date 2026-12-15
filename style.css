@@ -173,6 +173,12 @@ textarea{min-height:80px;resize:vertical}
 .swipe.open-l .sw-left,.swipe.open-r .sw-right{visibility:visible}
 .star{color:#e8a300}
 .swipe.imp .sw-front{box-shadow:inset 4px 0 0 #e8a300}
+/* Riordino dei materiali da ordinare (tieni premuto e trascina) */
+.swipe.reo-lift{z-index:5;overflow:visible;box-shadow:0 8px 24px rgba(0,0,0,.22);border-bottom-color:transparent}
+.swipe.reo-lift .sw-front{background:var(--accent-soft)}
+body.reo-on, body.reo-on *{user-select:none;-webkit-user-select:none}
+body.reo-on main{touch-action:none}
+.reo-hint{color:var(--muted);font-size:13px;margin:-4px 2px 10px}
 /* Tastiera aperta: niente barre fisse */
 body.kb #tabs, body.kb #fab{display:none!important}
 /* Preventivi */
