@@ -27,6 +27,7 @@ const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : '
     for (let i = 1; i <= 12; i++) { await touch('touchMove', x, y + (ty - y) * i / 12); await p.waitForTimeout(30); }
     await p.waitForTimeout(100); await touch('touchEnd'); await p.waitForTimeout(500);
   };
+  await p.waitForTimeout(3500); // aspetta che sparisca l'avviso in basso
   await dragTo('Valvola', 'Tubo');
   ok('Valvola spostata in cima', (await order()).startsWith('Valvola,Tubo,Raccordi'), await order());
   ok('non si è aperta la scheda', !(await p.locator('.sheet-wrap').count()));
