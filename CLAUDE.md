@@ -12,7 +12,7 @@
 - Si lavora e si pubblica direttamente su `main` (niente pull request). Push: `git -c push.negotiate=true push -q origin main`; un avviso "repository moved" o "push negotiation failed" non vuol dire che non sia andato. Controlla con `git ls-remote origin main`.
 - Controllo della pubblicazione: `gh api "repos/parisottotanara-dev/Cantiere-in-Tasca-PRO/actions/runs?per_page=1" --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
 - Dalla sandbox il sito pubblicato **non si apre** (proxy), e nemmeno `apis.google.com`: prova in locale con `python3 -m http.server 8805` e Playwright (già installato).
-- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO`; se tocchi `sync.js` anche `tests/impresa_test.js` (29 OK, serve il simulatore) (aggiorna/aggiungi prove quando cambi i permessi).
+- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO`; se tocchi `sync.js` anche `tests/impresa_test.js` (29 OK) e `tests/impresa_severo_test.js` (50 OK: tutti i ruoli, senza rete, modifiche insieme, permessi cambiati, sicurezza; servono il simulatore) (aggiorna/aggiungi prove quando cambi i permessi).
 - Nomi delle memorie propri della PRO (stesso dominio delle altre app): `citpro.data.v1`, `citpro.where`, `citpro.me`, IndexedDB `cantiere-pro`, cache `citpro-…`. Non usare mai i nomi `cit.…` dell'app base.
 
 ## Com'è fatta
@@ -42,7 +42,9 @@
 ## Account dell'impresa nell'app (`sync.js`, provato col simulatore)
 - `sync.js` è SOLO per l'impresa (niente più `users/…`). Dopo l'accesso (Google o email): se c'è un invito lo accetta, altrimenti cerca l'impresa con `collectionGroup('members')`, altrimenti chiede "Crea l'impresa (sono il titolare)" o "Entra con l'invito" (incolla link/codice).
 - Link d'invito: `…/#invito=<cid>.<codice>`; all'apertura si salva in localStorage `citpro.invite` e si toglie dall'indirizzo; il benvenuto mostra "Ti hanno invitato". Il titolare lo crea dalla pagina della persona ("Invita su WhatsApp" apre `wa.me/<telefono>?text=…`, oppure "Copia l'invito").
-- Divisione delle schede: `CO_SPLIT` (jobs: c=client,phone; p=amount,paid,paidDate,payMethod,rate · materials: p=unitCost · bolle: p=amount,pay,showAmount). `crew` da `coCrew()`. Impronte su JSON con campi ordinati + crew. Vince l'ultimo invio per ogni parte.
+- Divisione delle schede: `CO_SPLIT` (jobs: c=client,phone; p=amount,paid,paidDate,payMethod,rate · materials: p=unitCost · bolle: p=amount,pay,showAmount). `crew` da `coCrew()`. Impronte su JSON con campi ordinati + crew. Se la stessa parte cambia su due telefoni si uniscono campo per campo (`syMerge3` con la "base" salvata in IndexedDB `cob:<cid>:<percorso>`).
+- Le risposte di Firebase "dalla memoria" (`metadata.fromCache`, per esempio senza rete) si ignorano: senza questo un operaio che apriva l'app senza campo veniva buttato fuori e perdeva i dati (corretto nella v6). `syOnUser` aspetta di aver letto lo stato del telefono (`syStReady`).
+- Serve l'indice `members.uid` con ambito "Gruppo di raccolte" (creato dal titolare il 16/12); se manca, `coFind` va avanti come primo accesso.
 - Permessi lato app in `coCanRead`/`coCanWrite` (copia delle regole): se cambi le regole cambia anche lì. Il titolare tiene aggiornati `members/{uid}` (nome, ruolo, lv, attivo) con `coSyncMembers()`; persona tolta o non attiva → sul suo telefono i dati vengono cancellati.
 - Con l'account `me()` è la persona collegata (`coMid()`): "Vedi l'app come…" resta solo al titolare.
 - Prova: avvia il simulatore (`firebase emulators:start --only auth,firestore --project demo-pro`, porte auth 9099 e firestore 8085, con `firestore.rules`), poi `node tests/impresa_test.js http://localhost:8805/` → 29 OK, 0 KO. In locale il simulatore si accende con localStorage `citpro.emu=1` (vedi fondo di `firebase-config.js`, vale solo su localhost). Il proxy blocca `wa.me` e `apis.google.com`: la prova finge wa.me e usa l'accesso con email.

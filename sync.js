@@ -44,7 +44,8 @@ const SY = {
   waiting: 0,           // raccolte di cui si aspetta il primo arrivo
   joined: new Map(),    // (titolare) mid → { uid, dati } di chi è entrato
   invites: new Map(),   // (titolare) mid → { code, exp }
-  denied: 0, gone: false
+  denied: 0, gone: false,
+  base: new Map()       // percorso → ultima versione comune con l'impresa (testo)
 };
 const syncConfigured = () => !!(window.FB_CONFIG && window.FB_CONFIG.apiKey);
 const syncOn = () => !!(SY.st && SY.st.uid && SY.st.cid);
@@ -197,11 +198,13 @@ function syInit() {
 }
 
 /* ---------- Accesso / uscita ---------- */
+let syStDone; const syStReady = new Promise(r => { syStDone = r; }); // stato del telefono letto all'avvio
 async function syOnUser(u) {
+  await syStReady; // l'accesso può arrivare prima che il telefono abbia letto il suo stato: si aspetta
   SY.user = u || null;
   if (!u) { syUnlisten(); if (syncOn()) syStatus('signedout'); else syStatus('off'); return; }
   closeSyEmail();
-  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite()) { syStatus('ok'); syListen(); return; }
+  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite()) { syStatus('ok'); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
   if (SY.st && SY.st.uid !== u.uid) { SY.st = null; await sySaveState(true); } // un account diverso da prima
   await coLink(u);
 }
@@ -406,7 +409,7 @@ async function coLink(u) {
       clear = m === 'account';
     }
     if (clear) await syClearDevice();
-    SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false;
+    SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false; SY.base = new Map(); SY.baseLoaded = true;
     SY.st = { uid: u.uid, email: u.email || '', cid: found.cid, cname: found.cname, mid: found.mid, role: found.role, name: found.name, owner: !!found.owner, h: {}, by: {}, att: {} };
     if (found.owner) { const bm = bossMember(); if (bm && (!bm.name || bm.name === 'Titolare') && found.name) bm.name = found.name; }
     setMe(null);
@@ -476,7 +479,7 @@ async function coWrite([p, v], st) {
   const TS = firebase.firestore.FieldValue.serverTimestamp();
   try { await coTimeout(coDoc(p).set(v ? { j: v.j, ts: TS, del: false, crew, by } : { j: '', ts: TS, del: true, crew, by })); }
   catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; SY.denied++; }
-  if (v) { st.h[p] = v.h; st.by[p] = by; SY.crewSeen.set(p, crew); } else { delete st.h[p]; }
+  if (v) { st.h[p] = v.h; st.by[p] = by; SY.crewSeen.set(p, crew); coSetBase(p, v.j); } else { delete st.h[p]; coSetBase(p, null); }
 }
 async function syPush() {
   clearTimeout(SY.timer);
@@ -516,7 +519,8 @@ async function coSyncMembers() {
   for (const [mid, x] of SY.joined) {
     if (mid === BOSS || x.uid === SY.st.uid) continue;
     const m = member(mid);
-    const want = m ? { name: m.name, role: m.role, lv: coLv(m), active: m.active !== false } : { active: false };
+    if (!m) { try { await coDoc('members/' + x.uid).delete(); SY.joined.delete(mid); } catch (e) {} continue; } // tolta dalla squadra: potrà essere invitata di nuovo
+    const want = { name: m.name, role: m.role, lv: coLv(m), active: m.active !== false };
     const d = x.d;
     if (Object.keys(want).every(k => k === 'lv' ? coJson(d.lv || {}) === coJson(want.lv) : d[k] === want[k])) continue;
     const nd = Object.assign({}, d, want);
@@ -531,26 +535,41 @@ function syListen() {
   syUnlisten();
   if (!SY.user || !syncOn() || SY.gone) return;
   const st = SY.st, subs = coReadSubs(), first = new Set();
+  if (!st.owner) coPrune(subs);
   SY.listening = subs.join(',');
   SY.waiting = subs.length + 1;
   const done = k => { if (first.has(k)) return; first.add(k); SY.waiting--; if (!SY.waiting) { syPullMissingAtt(); sySchedule(300); } };
   const fail = e => {
     if (SY.st !== st) return;
     SY.err = syErr(e); syStatus('error');
-    syUnlisten(); setTimeout(() => { if (SY.st === st && !SY.unsubs.length) syListen(); }, 30000);
+    syUnlisten(); SY.waiting = 1; // niente invii finché non si sono ricevuti di nuovo i dati
+    setTimeout(() => { if (SY.st === st && !SY.unsubs.length) syListen(); }, 30000);
   };
   // la propria scheda: se il titolare toglie l'accesso o cambia il ruolo
-  SY.unsubs.push(coDoc('members/' + st.uid).onSnapshot(d => { if (SY.st === st) coMeDoc(d); }, () => {}));
-  SY.unsubs.push(coDoc('settings/main').onSnapshot(d => { if (SY.st !== st) return; coSettingsDoc(d); done('settings'); }, fail));
+  // senza rete Firebase risponde "dalla memoria" (vuota): quelle risposte non valgono, si aspetta il server
+  const MD = { includeMetadataChanges: true };
+  SY.unsubs.push(coDoc('members/' + st.uid).onSnapshot(MD, d => { if (SY.st === st && !d.metadata.fromCache) coMeDoc(d); }, () => {}));
+  SY.unsubs.push(coDoc('settings/main').onSnapshot(MD, d => { if (SY.st !== st || d.metadata.fromCache) return; coSettingsDoc(d); done('settings'); }, fail));
   for (const sub of subs) {
     let q = coCol(sub);
     if (!st.owner && !can('vede') && CO_CREW.has(sub)) q = q.where('crew', 'array-contains-any', [st.mid, '*']);
-    SY.unsubs.push(q.onSnapshot(snap => { if (SY.st !== st) return; coApply(sub, snap, !first.has(sub)); done(sub); }, fail));
+    SY.unsubs.push(q.onSnapshot(MD, snap => { if (SY.st !== st || snap.metadata.fromCache) return; coApply(sub, snap, !first.has(sub)); done(sub); }, fail));
   }
   if (st.owner) {
-    SY.unsubs.push(coCol('members').onSnapshot(s => { SY.joined.clear(); s.forEach(d => { const x = d.data(); SY.joined.set(x.mid, { uid: d.id, d: x }); }); coTeamRefresh(); sySchedule(800); }, () => {}));
-    SY.unsubs.push(coCol('invites').onSnapshot(s => { SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
+    SY.unsubs.push(coCol('members').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.joined.clear(); s.forEach(d => { const x = d.data(); SY.joined.set(x.mid, { uid: d.id, d: x }); }); coTeamRefresh(); sySchedule(800); }, () => {}));
+    SY.unsubs.push(coCol('invites').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
   }
+}
+/** Permessi ridotti dal titolare: via dal telefono quello che la persona non può più vedere */
+function coPrune(subs) {
+  const ok = new Set(subs); let n = 0;
+  for (const kind of SYNC_COLLS) for (const sub of coSubs(kind)) {
+    if (ok.has(sub)) continue;
+    if (sub === kind) { if ((db[kind] || []).length) { n += db[kind].length; for (const r of db[kind].slice()) coDrop(kind, r.id); db[kind] = []; } continue; }
+    const f = coFields(sub);
+    for (const r of db[kind] || []) { if (f.some(k => k in r)) { f.forEach(k => delete r[k]); n++; } delete SY.st.h[sub + '/' + r.id]; SY.parts.delete(sub + '/' + r.id); coSetBase(sub + '/' + r.id, null); }
+  }
+  if (n) { sySaveState(); coRendered(); }
 }
 const coTeamRefresh = () => { if (S.page && /^(team|member:)/.test(S.page) && !document.querySelector('.sheet-wrap, .ask-wrap')) render(); };
 const coRendered = () => { save(); if (document.querySelector('.sheet-wrap, .ask-wrap')) SY.pendingRender = true; else render(); };
@@ -582,26 +601,85 @@ function coSettingsDoc(d) {
   coApplySettings(o); st.h[p] = rh; sySaveState(); coRendered();
   if (!st.owner && coReadSubs().join(',') !== SY.listening) setTimeout(syListen, 0); // il titolare ha cambiato i permessi
 }
+/* ---------- Stessa scheda cambiata su due telefoni ----------
+   Per ogni documento il telefono ricorda l'ultima versione comune con l'impresa (la "base"). Se arriva una
+   versione nuova mentre qui ci sono modifiche non ancora inviate, unisce campo per campo: base + modifiche
+   di qui + modifiche di là (per esempio le ore segnate dall'operaio e il titolo cambiato dal titolare restano
+   tutte e due). Solo se lo stesso campo è cambiato in modo diverso vince questo telefono. */
+const SY_NOB = Symbol('senza base');
+const syEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const syIsObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Unione a tre vie di un valore: base comune, versione di qui, versione online */
+function syMerge3(b, l, r) {
+  if (syEq(l, r)) return l;
+  if (b !== SY_NOB) { if (syEq(l, b)) return r; if (syEq(r, b)) return l; }
+  // cambiato da tutte e due le parti
+  if (syIsObj(l) && syIsObj(r)) {
+    const bo = b === SY_NOB ? SY_NOB : syIsObj(b) ? b : {}, o = {};
+    for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) { const v = syMerge3(bo === SY_NOB ? SY_NOB : bo[k], l[k], r[k]); if (v !== undefined) o[k] = v; }
+    return o;
+  }
+  if (Array.isArray(l) && Array.isArray(r)) {
+    const ba = b !== SY_NOB && Array.isArray(b) ? b : [], all = [...ba, ...l, ...r];
+    if (all.every(x => syIsObj(x) && x.id != null)) { // foto, rate…: per elemento
+      const B = new Map(ba.map(x => [x.id, x])), L = new Map(l.map(x => [x.id, x])), R = new Map(r.map(x => [x.id, x])), out = [];
+      for (const x of r) { if (L.has(x.id)) out.push(syMerge3(B.has(x.id) ? B.get(x.id) : (b === SY_NOB ? SY_NOB : undefined), L.get(x.id), x)); else if (!B.has(x.id)) out.push(x); } // tolta qui → resta tolta
+      for (const x of l) if (!R.has(x.id) && !B.has(x.id)) out.push(x); // aggiunta qui
+      return out;
+    }
+    if (all.every(x => syIsObj(x) && x.at != null && x.id == null)) { // registro delle operazioni: tutte e due, in ordine di tempo
+      const m = new Map(); [...l, ...r].forEach(x => m.set(JSON.stringify(x), x)); return [...m.values()].sort((x, y) => x.at - y.at);
+    }
+  }
+  return l === undefined && b === SY_NOB ? r : l; // stesso campo cambiato in modo diverso: vince questo dispositivo
+}
+const coBaseQ = new Map(); let coBaseT = null;
+const coBaseKey = p => 'cob:' + SY.st.cid + ':' + p;
+function coSetBase(p, j) {
+  if (!SY.st) return;
+  if (j == null) SY.base.delete(p); else SY.base.set(p, j);
+  coBaseQ.set(coBaseKey(p), j == null ? null : j); clearTimeout(coBaseT); coBaseT = setTimeout(coFlushBase, 500);
+}
+async function coFlushBase() {
+  const e = [...coBaseQ]; coBaseQ.clear(); if (!e.length) return;
+  try { const d = await idb(), t = d.transaction('kv', 'readwrite'), os = t.objectStore('kv'); e.forEach(([k, v]) => v == null ? os.delete(k) : os.put(v, k)); } catch (x) {}
+}
+/** All'avvio: le basi salvate sul telefono */
+async function coLoadBases() {
+  SY.base = new Map();
+  if (!SY.st) return;
+  const pre = 'cob:' + SY.st.cid + ':';
+  try {
+    const d = await idb();
+    await new Promise(res => {
+      const r = d.transaction('kv').objectStore('kv').openCursor(IDBKeyRange.bound(pre, pre + '\uffff'));
+      r.onsuccess = () => { const c = r.result; if (!c) return res(); SY.base.set(c.key.slice(pre.length), c.value); c.continue(); };
+      r.onerror = () => res();
+    });
+  } catch (e) {}
+}
 const coCur = (kind, id) => (db[kind] || []).find(r => r.id === id);
 /** La parte di una scheda è stata cambiata qui e non ancora inviata? */
 function coDirty(sub, cur) {
   if (!coCanWrite(sub, false)) return false;
   const kind = coKindOf(sub), h = SY.st.h[sub + '/' + cur.id];
-  if (h === undefined) return true;
   const part = coSplit(kind, cur).find(x => x[0] === sub)[1];
+  if (h === undefined) return Object.keys(part).some(k => k !== 'id'); // mai inviata: conta solo se qui c'è qualcosa
   return coH(coJson(part), coCrew(kind, cur)) !== h;
 }
 function coDrop(kind, id) {
   const cur = coCur(kind, id); if (!cur) return 0;
   db[kind] = db[kind].filter(r => r !== cur);
-  for (const s of coSubs(kind)) { delete SY.st.h[s + '/' + id]; SY.parts.delete(s + '/' + id); }
+  for (const s of coSubs(kind)) { delete SY.st.h[s + '/' + id]; SY.parts.delete(s + '/' + id); coSetBase(s + '/' + id, null); }
   return 1;
 }
 function coApply(sub, snap, isFirst) {
   if (!dbReady) { setTimeout(() => coApply(sub, snap, isFirst), 300); return; }
   const st = SY.st, h = st.h, kind = coKindOf(sub), fields = coFields(sub), needAtt = [], seen = new Set();
   let changed = 0;
-  for (const ch of snap.docChanges()) {
+  // al primo arrivo si guarda tutto l'elenco (le risposte "dalla memoria" sono state saltate)
+  const changes = isFirst ? snap.docs.map(doc => ({ type: 'added', doc })) : snap.docChanges();
+  for (const ch of changes) {
     const d = ch.doc, id = d.id, p = sub + '/' + id;
     seen.add(id);
     if (ch.type === 'removed') { // non la vede più (per esempio non è più nella squadra del lavoro)
@@ -623,15 +701,24 @@ function coApply(sub, snap, isFirst) {
     let r; try { r = JSON.parse(x.j); } catch (e) { continue; }
     if (!r || typeof r !== 'object' || r.id !== id || !recSafe(r)) continue; // dati non validi: non entrano
     const rh = coH(x.j, x.crew);
-    SY.parts.set(p, { r, h: rh });
-    if (rh === h[p]) continue; // già nostra
-    if (cur && coDirty(sub, cur)) continue; // cambiata qui e non ancora inviata (o portata da questo telefono): vince questo telefono
+    SY.parts.set(p, { r, h: rh, j: x.j });
+    if (rh === h[p]) { if (!SY.base.has(p)) coSetBase(p, x.j); continue; } // già nostra
+    if (cur && coDirty(sub, cur)) {
+      // cambiata qui e non ancora inviata: si uniscono le due versioni (se manca la base vince questo telefono)
+      const bj = h[p] !== undefined && SY.base.get(p);
+      if (!bj) continue;
+      const loc = coSplit(kind, cur).find(y => y[0] === sub)[1], m = syMerge3(JSON.parse(bj), loc, r);
+      if (sub === kind) { const keep = {}; coSubs(kind).slice(1).forEach(s2 => coFields(s2).forEach(k => { if (k in cur) keep[k] = cur[k]; })); Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, m, keep); }
+      else { fields.forEach(k => delete cur[k]); fields.forEach(k => { if (k in m) cur[k] = m[k]; }); }
+      h[p] = rh; coSetBase(p, x.j); changed++; SY.dirty = true;
+      continue;
+    }
     if (sub === kind) {
       const rec = Object.assign({}, r);
       for (const s2 of coSubs(kind).slice(1)) {
         const f2 = coFields(s2), part = SY.parts.get(s2 + '/' + id);
         if (cur) f2.forEach(k => { if (k in cur) rec[k] = cur[k]; });
-        else if (part) { f2.forEach(k => { if (k in part.r) rec[k] = part.r[k]; }); h[s2 + '/' + id] = part.h; }
+        else if (part) { f2.forEach(k => { if (k in part.r) rec[k] = part.r[k]; }); h[s2 + '/' + id] = part.h; coSetBase(s2 + '/' + id, part.j); }
       }
       if (cur) { Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, rec); } else db[kind].push(rec);
       for (const a of recAttIds(rec)) if (!st.att[a]) needAtt.push(a);
@@ -640,7 +727,7 @@ function coApply(sub, snap, isFirst) {
       fields.forEach(k => delete cur[k]);
       fields.forEach(k => { if (k in r) cur[k] = r[k]; });
     }
-    h[p] = rh; changed++;
+    h[p] = rh; coSetBase(p, x.j); changed++;
   }
   // primo arrivo: le schede già inviate che l'impresa non ha più (o che non vede più) si tolgono
   if (isFirst && sub === kind) for (const r of (db[kind] || []).slice()) if (!seen.has(r.id) && h[kind + '/' + r.id] !== undefined) changed += coDrop(kind, r.id);
@@ -815,8 +902,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sy
 // dopo la chiusura di un modulo, se nel frattempo erano arrivate modifiche
 document.addEventListener('click', () => { if (SY.pendingRender && !document.querySelector('.sheet-wrap, .ask-wrap')) { SY.pendingRender = false; setTimeout(render, 0); } }, true);
 (async () => {
-  if (!syncConfigured()) return;
+  if (!syncConfigured()) return syStDone();
   try { SY.st = JSON.parse(await idbGet('sync') || 'null'); } catch (e) { SY.st = null; }
+  syStDone();
   if (SY.st && !SY.st.cid) SY.st = null; // stato di una versione senza impresa
   try { const p = JSON.parse(await idbGet('presync') || 'null'); if (p && p.at && Date.now() - p.at < 30 * 864e5) SY.backupAt = p.at; } catch (e) {}
   if (syncOn() || coPendingInvite()) { if (syncOn()) syStatus('starting'); if (dbReady) render(); syInit().catch(() => syStatus('off')); }
