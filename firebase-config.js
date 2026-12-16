@@ -3,18 +3,16 @@
    Non sono segrete: dicono solo all'app quale progetto usare. La protezione dei dati è data
    dalle regole di sicurezza del database (ognuno legge e scrive solo i propri dati).
    Con null l'app funzionerebbe senza account (solo dati sul dispositivo, senza prova a tempo). */
-window.FB_CONFIG_BASE = {
-  apiKey: 'AIzaSyATx1R0L_ttx4qduizgaooKv7i5uqlaAWU',
-  authDomain: 'cantiere-in-tasca.firebaseapp.com',
-  projectId: 'cantiere-in-tasca',
-  storageBucket: 'cantiere-in-tasca.firebasestorage.app',
-  messagingSenderId: '512025804553',
-  appId: '1:512025804553:web:b0480987f006cca9a15dd8'
+/* PRO: progetto Firebase tutto suo (cantiere-in-tasca-pro), separato da quello dell'app per artigiani:
+   i dati delle imprese non si mescolano mai con quelli degli artigiani. */
+window.FB_CONFIG = {
+  apiKey: 'AIzaSyCBjJTgvKUF85dbocnPC0e8dwimf-t-3UM',
+  authDomain: 'cantiere-in-tasca-pro.firebaseapp.com',
+  projectId: 'cantiere-in-tasca-pro',
+  storageBucket: 'cantiere-in-tasca-pro.firebasestorage.app',
+  messagingSenderId: '941625720522',
+  appId: '1:941625720522:web:04a1177c294b3aa663be33'
 };
-/* PRO, prima fase: niente account finché non c'è l'account aziendale (dati dell'azienda condivisi tra
-   titolare, ufficio, capicantiere e operai). Così i dati della PRO non finiscono mai in quelli
-   dell'app per artigiani singoli, che usa lo stesso servizio. */
-window.FB_CONFIG = null;
 /* Solo per le prove sul computer (indirizzo localhost): simulatore di Firebase al posto del servizio vero. */
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('citpro.emu')) {
   window.FB_CONFIG = { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-pro' };

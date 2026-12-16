@@ -27,7 +27,7 @@
 - I permessi sono applicati in: schede in basso, agenda, elenchi lavori/materiali/bolle/da ordinare, promemoria, pagina del lavoro, moduli (campi nascosti ma conservati), menu "+", riepilogo (per chi non è titolare diventa "Profilo").
 
 ## Stato e decisioni prese
-- **Fase 1 (fatta)**: tutto sul telefono del titolare, **account spento** (`FB_CONFIG = null` in `firebase-config.js`), così i dati non finiscono in quelli dell'app base. Con l'account si userà un progetto Firebase nuovo, solo della PRO.
+- **Fase 1 (fatta)**: tutto sul telefono del titolare, account spento. **Fase 2**: account dell'impresa sul progetto Firebase della PRO (`cantiere-in-tasca-pro`), mai su quello dell'app base.
 - Il responsabile di cantiere di base **non vede i preventivi** (contengono prezzi e lui di base i prezzi non li vede); il titolare può attivarli.
 - La regola di sicurezza CSP nel `<meta>` di `index.html` (arrivata dalla v10 dell'app base) **bloccava l'accesso con Google**: tolta nella v2, come nell'app base (v11). Quando si riaccende l'account, l'accesso con Google va comunque fatto provare al titolare sul telefono.
 
@@ -39,17 +39,17 @@
 - Prezzi e clienti in schede separate: `jobs_c` (cliente), `jobs_p` (importo, pagato, rate), `materials_p` (prezzo), `bolle_p` (importo).
 - Prova: `tests/regole_test.js` con l'emulatore Firestore (istruzioni in testa al file) → 91 OK, 0 KO. L'emulatore non accetta `? :` nelle regole: usare `&&`/`||`.
 
-## Account dell'impresa nell'app (`sync.js`, scritto e provato col simulatore, spento finché `FB_CONFIG` è null)
+## Account dell'impresa nell'app (`sync.js`, provato col simulatore)
 - `sync.js` è SOLO per l'impresa (niente più `users/…`). Dopo l'accesso (Google o email): se c'è un invito lo accetta, altrimenti cerca l'impresa con `collectionGroup('members')`, altrimenti chiede "Crea l'impresa (sono il titolare)" o "Entra con l'invito" (incolla link/codice).
 - Link d'invito: `…/#invito=<cid>.<codice>`; all'apertura si salva in localStorage `citpro.invite` e si toglie dall'indirizzo; il benvenuto mostra "Ti hanno invitato". Il titolare lo crea dalla pagina della persona ("Invita su WhatsApp" apre `wa.me/<telefono>?text=…`, oppure "Copia l'invito").
 - Divisione delle schede: `CO_SPLIT` (jobs: c=client,phone; p=amount,paid,paidDate,payMethod,rate · materials: p=unitCost · bolle: p=amount,pay,showAmount). `crew` da `coCrew()`. Impronte su JSON con campi ordinati + crew. Vince l'ultimo invio per ogni parte.
 - Permessi lato app in `coCanRead`/`coCanWrite` (copia delle regole): se cambi le regole cambia anche lì. Il titolare tiene aggiornati `members/{uid}` (nome, ruolo, lv, attivo) con `coSyncMembers()`; persona tolta o non attiva → sul suo telefono i dati vengono cancellati.
 - Con l'account `me()` è la persona collegata (`coMid()`): "Vedi l'app come…" resta solo al titolare.
 - Prova: avvia il simulatore (`firebase emulators:start --only auth,firestore --project demo-pro`, porte auth 9099 e firestore 8085, con `firestore.rules`), poi `node tests/impresa_test.js http://localhost:8805/` → 29 OK, 0 KO. In locale il simulatore si accende con localStorage `citpro.emu=1` (vedi fondo di `firebase-config.js`, vale solo su localhost). Il proxy blocca `wa.me` e `apis.google.com`: la prova finge wa.me e usa l'accesso con email.
-- Per accenderlo davvero: il titolare crea il progetto Firebase della PRO (GUIDA-ACCOUNT.md), attiva Google ed email/password, pubblica `firestore.rules`; poi si mette la sua configurazione in `FB_CONFIG`.
+- 16/12/2026: il titolare ha creato il progetto Firebase `cantiere-in-tasca-pro` (accesso Google + email, dominio github.io autorizzato, database eur3, regole pubblicate) e la configurazione è in `FB_CONFIG`. Restano da fare i passi di sicurezza 7 di GUIDA-ACCOUNT.md.
 
 ## Prossimi passi (da concordare col titolare)
-1. **Account aziendale**: app e regole pronte (vedi sopra); manca il progetto Firebase della PRO e la prova vera su due telefoni (titolare = amico idraulico, operaio = il titolare del progetto).
+1. **Account aziendale**: app, regole e progetto Firebase pronti; manca la prova vera su due telefoni (titolare = amico idraulico, operaio = il titolare del progetto).
 2. Ore per persona (foglio presenze), approvate dal responsabile.
 3. Registro "chi ha fatto cosa".
 - Posizione degli operai: niente GPS automatico (Statuto dei lavoratori, art. 4); al massimo "sono arrivato" premuto da loro.

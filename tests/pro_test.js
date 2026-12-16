@@ -19,7 +19,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('benvenuto con nome PRO', /Cantiere in Tasca PRO/.test(await p.locator('#welcome').innerText()));
   await click('#welcome [data-trade=idraulico]');
   await click('[data-w=trial]');
-  ok('niente account nella prima fase', await p.evaluate(() => !window.FB_CONFIG));
+  ok('account sul progetto della PRO, mai su quello base', await p.evaluate(() => window.FB_CONFIG && window.FB_CONFIG.projectId === 'cantiere-in-tasca-pro'));
   ok('dati separati dalla versione per artigiani', await p.evaluate(() => KEY === 'citpro.data.v1'));
 
   // dati di prova: squadra e lavori
