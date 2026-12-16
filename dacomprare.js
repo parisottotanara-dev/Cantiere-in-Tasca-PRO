@@ -7,6 +7,9 @@
    ===================================================================== */
 const getTodo = id => db.todo.find(t => t.id === id);
 const todoOpen = () => db.todo.filter(t => !t.done);
+// ordine scelto dall'utente (trascinando); se non l'ha mai cambiato, in ordine di inserimento
+const todoKey = t => t.ord != null ? t.ord : (t.created || 0);
+const byTodoOrd = (a, b) => todoKey(a) - todoKey(b);
 
 function todoItem(t, showJob = true) {
   const j = t.jobId && getJob(t.jobId);
@@ -32,11 +35,12 @@ function todoList() {
   const q = (S.mq || '').trim().toLowerCase();
   let list = can('vede') ? db.todo.slice() : db.todo.filter(t => !t.jobId || seeJob(getJob(t.jobId)));
   if (q) list = list.filter(t => [t.text, t.brand, t.notes, (getJob(t.jobId) || {}).title].join(' ').toLowerCase().includes(q));
-  const open = list.filter(t => !t.done), done = list.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const open = list.filter(t => !t.done).sort(byTodoOrd), done = list.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const groups = new Map();
   open.forEach(t => { const k = getJob(t.jobId) ? t.jobId : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
   const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : byDateTime(getJob(a), getJob(b)));
   let html = quickAdd('');
+  if (open.length > 1 && can('materiali', 1)) html += `<div class="reo-hint">Tieni premuto un materiale e trascinalo per cambiare l'ordine</div>`;
   if (!open.length) html += `<div class="list"><div class="empty">${db.todo.length ? 'Niente da ordinare. 👍' : 'Segna qui il materiale da ordinare per i prossimi lavori.<br>Puoi collegarlo a un lavoro.'}</div></div>`;
   keys.forEach(k => {
     const j = k && getJob(k);
@@ -49,7 +53,7 @@ function todoList() {
 }
 /** Sezione nella scheda del lavoro */
 function jobTodoSection(j) {
-  const list = db.todo.filter(t => t.jobId === j.id).sort((a, b) => (a.done - b.done) || (a.created - b.created));
+  const list = db.todo.filter(t => t.jobId === j.id).sort((a, b) => (a.done - b.done) || byTodoOrd(a, b));
   return `<div class="sec">Da ordinare per questo lavoro${list.filter(t => !t.done).length ? ' (' + list.filter(t => !t.done).length + ')' : ''}</div>
     ${quickAdd(j.id)}
     ${list.length ? `<div class="list">${list.map(t => todoItem(t, false)).join('')}</div>` : ''}`;
@@ -97,7 +101,7 @@ Object.assign(A, {
     const t = getTodo(id); if (!t) return;
     closeSwipe();
     const c = JSON.parse(JSON.stringify(t));
-    Object.assign(c, { id: uid(), created: Date.now(), done: false, doneAt: 0, matId: '' }); // la copia è sempre "da prendere"
+    Object.assign(c, { id: uid(), created: Date.now(), done: false, doneAt: 0, matId: '', ord: todoKey(t) + 0.001 }); // la copia è sempre "da prendere", subito sotto
     db.todo.splice(db.todo.indexOf(t) + 1, 0, c); // subito dopo l'originale: compare sotto
     save(); S.flash = c.id; render(); S.flash = null;
     toast('Duplicato: tocca la copia per modificarla');
@@ -129,3 +133,73 @@ Object.assign(A, {
   }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'tdq' && e.key === 'Enter') { e.preventDefault(); A.todoQuick(e.target.dataset.job || ''); } });
+
+/* ===== Riordino: tieni premuto un materiale da ordinare e trascinalo su o giù =====
+   L'ordine si salva nel campo "ord" di ogni nota (così resta anche sincronizzato tra telefoni). */
+let reo = null;
+const reoRows = list => [...list.children].filter(r => r.classList.contains('swipe') && r.querySelector('.item.todo:not(.done)'));
+document.addEventListener('pointerdown', e => {
+  const front = e.target.closest('.item.todo');
+  if (!front || front.classList.contains('done') || e.button > 0 || reo) return;
+  if (!can('materiali', 1)) return;
+  const row = front.parentElement, list = row.parentElement;
+  if (reoRows(list).length < 2) return;
+  const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, row, list, on: false, y: e.clientY };
+  p.timer = setTimeout(() => {
+    if (reo !== p) return;
+    if (typeof drag !== 'undefined' && drag && drag.active) { reo = null; return; } // sta già scorrendo di lato
+    drag = null; // niente scorrimento laterale (Elimina/Duplica) mentre si sposta
+    closeSwipe();
+    p.on = true; p.start = p.y0; p.scroller = row.closest('main');
+    row.classList.add('reo-lift'); document.body.classList.add('reo-on');
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    reoLoop();
+  }, 380);
+  reo = p;
+});
+document.addEventListener('pointermove', e => {
+  const p = reo; if (!p || e.pointerId !== p.id) return;
+  if (!p.on) { if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 8) { clearTimeout(p.timer); reo = null; } return; }
+  e.preventDefault();
+  p.y = e.clientY; reoMove();
+});
+function reoMove() {
+  const p = reo; if (!p || !p.on) return;
+  p.row.style.transform = `translateY(${p.y - p.start}px)`;
+  const r = p.row.getBoundingClientRect(), mid = r.top + r.height / 2, rows = reoRows(p.list), i = rows.indexOf(p.row);
+  const next = rows[i + 1], prev = rows[i - 1];
+  if (next) { const n = next.getBoundingClientRect(); if (mid > n.top + n.height / 2) { p.list.insertBefore(next, p.row); p.start += n.height; return reoMove(); } }
+  if (prev) { const n = prev.getBoundingClientRect(); if (mid < n.top + n.height / 2) { p.list.insertBefore(p.row, prev); p.start -= n.height; return reoMove(); } }
+}
+// vicino al bordo alto/basso fa scorrere la pagina da solo
+function reoLoop() {
+  const p = reo; if (!p || !p.on) return;
+  const sc = p.scroller;
+  if (sc) {
+    const b = sc.getBoundingClientRect(), edge = 70;
+    let v = 0;
+    if (p.y < b.top + edge) v = -Math.ceil((b.top + edge - p.y) / 6);
+    else if (p.y > b.bottom - edge) v = Math.ceil((p.y - (b.bottom - edge)) / 6);
+    if (v) { const before = sc.scrollTop; sc.scrollTop += v; const d = sc.scrollTop - before; if (d) { p.start -= d; reoMove(); } }
+  }
+  requestAnimationFrame(reoLoop);
+}
+function reoEnd(e) {
+  const p = reo; if (!p || (e && e.pointerId !== p.id)) return;
+  clearTimeout(p.timer); reo = null;
+  if (!p.on) return;
+  swipeBlockUntil = Date.now() + 400; // il dito che si alza non deve aprire la nota
+  p.row.classList.remove('reo-lift'); p.row.style.transform = ''; document.body.classList.remove('reo-on');
+  const items = reoRows(p.list).map(r => getTodo(r.querySelector('.tick').dataset.id)).filter(Boolean);
+  const keys = items.map(todoKey).sort((a, b) => a - b);
+  for (let i = 1; i < keys.length; i++) if (keys[i] <= keys[i - 1]) keys[i] = keys[i - 1] + 0.001;
+  let changed = false;
+  items.forEach((t, i) => { if (todoKey(t) !== keys[i] || t.ord == null) { t.ord = keys[i]; changed = true; } });
+  if (changed) save();
+  render();
+}
+document.addEventListener('pointerup', reoEnd);
+document.addEventListener('pointercancel', reoEnd);
+// mentre si trascina la pagina non deve scorrere col dito, e niente menu del tocco lungo
+document.addEventListener('touchmove', e => { if (reo && reo.on) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (reo || e.target.closest('.item.todo')) e.preventDefault(); });
