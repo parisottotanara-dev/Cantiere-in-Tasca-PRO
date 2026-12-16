@@ -296,7 +296,9 @@ const CO_ERR = {
 };
 /** Cerca l'impresa di cui questa persona fa parte */
 async function coFind(u, cid) {
-  const q = await SY.fs.collectionGroup('members').where('uid', '==', u.uid).get();
+  let q;
+  try { q = await SY.fs.collectionGroup('members').where('uid', '==', u.uid).get(); }
+  catch (e) { if (/failed-precondition/.test((e && e.code) || '')) return null; throw e; } // indice del database non ancora pronto: si va avanti come primo accesso
   const all = q.docs.map(d => Object.assign({ cid: d.ref.parent.parent.id }, d.data())).filter(x => x.active !== false);
   const x = all.find(m => m.cid === cid) || all.find(m => m.mid === BOSS) || all[0];
   if (!x) return null;
