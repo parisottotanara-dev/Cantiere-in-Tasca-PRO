@@ -40,7 +40,6 @@ const SY = {
   busy: false, dirty: false, timer: null, linking: false, status: 'off', err: '', lastOk: 0, pending: 0,
   backupAt: 0, pendingRender: false,
   parts: new Map(),     // percorso → parte arrivata dall'impresa (per i prezzi o i clienti arrivati prima del lavoro)
-  crewSeen: new Map(),  // percorso → crew online
   waiting: 0,           // raccolte di cui si aspetta il primo arrivo
   joined: new Map(),    // (titolare) mid → { uid, dati } di chi è entrato
   invites: new Map(),   // (titolare) mid → { code, exp }
@@ -82,12 +81,15 @@ function coSplit(kind, r) {
   }
   return [[kind, base], ...(sp.c ? [[kind + '_c', c]] : []), ...(sp.p ? [[kind + '_p', p]] : [])];
 }
+/** crew vista online (salvata nello stato: con l'arrivo solo delle novità non torna tutta ogni volta) */
+const coCs = p => SY.st && SY.st.cs && SY.st.cs[p];
+const coCsSet = (p, c) => { if (SY.st) (SY.st.cs || (SY.st.cs = {}))[p] = c; };
 /** Chi vede la scheda se vede "solo i suoi lavori" */
 const coJobCrew = j => [...new Set([j.boss, ...(j.crew || []), j.by].filter(Boolean))];
 function coCrew(kind, r) {
   if (kind === 'jobs') return coJobCrew(r);
   if (kind === 'materials' || kind === 'todo' || kind === 'bolle') {
-    if (r.jobId) { const j = getJob(r.jobId); if (j) return coJobCrew(j); const seen = SY.crewSeen.get(kind + '/' + r.id); if (seen) return seen; }
+    if (r.jobId) { const j = getJob(r.jobId); if (j) return coJobCrew(j); const seen = coCs(kind + '/' + r.id); if (seen) return seen; }
     if (kind === 'bolle' && r.by) return [r.by];
     return ['*'];
   }
@@ -409,7 +411,7 @@ async function coLink(u) {
       clear = m === 'account';
     }
     if (clear) await syClearDevice();
-    SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false; SY.base = new Map(); SY.baseLoaded = true;
+    SY.parts.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false; SY.base = new Map(); SY.baseLoaded = true;
     SY.st = { uid: u.uid, email: u.email || '', cid: found.cid, cname: found.cname, mid: found.mid, role: found.role, name: found.name, owner: !!found.owner, h: {}, by: {}, att: {} };
     if (found.owner) { const bm = bossMember(); if (bm && (!bm.name || bm.name === 'Titolare') && found.name) bm.name = found.name; }
     setMe(null);
@@ -448,7 +450,7 @@ async function syLogout(silent) {
     ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
     : 'I dati restano al sicuro nell\'account dell\'impresa e vengono tolti da questo telefono. Rientrando li ritrovi.';
   if (!silent && !(await askConfirm('Uscire dall\'account?', msg, n ? 'Esci comunque' : 'Esci dall\'account', 'Annulla'))) return;
-  syUnlisten(); SY.st = null; SY.parts.clear(); SY.crewSeen.clear(); SY.joined.clear(); SY.invites.clear(); await sySaveState(true);
+  syUnlisten(); SY.st = null; SY.parts.clear(); SY.joined.clear(); SY.invites.clear(); await sySaveState(true);
   setMe(null);
   try { if (SY.auth) await SY.auth.signOut(); } catch (e) {}
   await syClearDevice();
@@ -475,11 +477,51 @@ function sySchedule(ms) {
 function syncAfterSave() { if (syncOn() && SY.user) sySchedule(2500); }
 const coTimeout = (p, ms = 20000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'unavailable' }), ms))]);
 async function coWrite([p, v], st) {
-  const by = st.by[p] || st.uid, crew = v ? v.crew : (SY.crewSeen.get(p) || ['*']);
+  const by = st.by[p] || st.uid, crew = v ? v.crew : (coCs(p) || ['*']);
   const TS = firebase.firestore.FieldValue.serverTimestamp();
   try { await coTimeout(coDoc(p).set(v ? { j: v.j, ts: TS, del: false, crew, by } : { j: '', ts: TS, del: true, crew, by })); }
   catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; SY.denied++; }
-  if (v) { st.h[p] = v.h; st.by[p] = by; SY.crewSeen.set(p, crew); coSetBase(p, v.j); } else { delete st.h[p]; coSetBase(p, null); }
+  if (v) { st.h[p] = v.h; st.by[p] = by; coCsSet(p, crew); coSetBase(p, v.j); } else { delete st.h[p]; coSetBase(p, null); }
+}
+/** Mette nella scheda del telefono una parte (scheda, cliente o prezzi) unita con quella dell'impresa */
+function coPutPart(kind, sub, cur, m) {
+  if (sub === kind) { const keep = {}; coSubs(kind).slice(1).forEach(s2 => coFields(s2).forEach(k => { if (k in cur) keep[k] = cur[k]; })); Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, m, keep); }
+  else { const f = coFields(sub); f.forEach(k => delete cur[k]); f.forEach(k => { if (k in m) cur[k] = m[k]; }); }
+}
+/** Modifica di una scheda già online: si legge com'è ora; se un altro l'ha appena cambiata, le due modifiche
+    si uniscono campo per campo invece di cancellarsi a vicenda (due persone che salvano nello stesso momento) */
+async function coWriteTx([p, v], st) {
+  const sub = p.slice(0, p.indexOf('/')), id = p.slice(sub.length + 1), kind = coKindOf(sub), bj = SY.base.get(p);
+  const ref = coDoc(p), by = st.by[p] || st.uid, TS = firebase.firestore.FieldValue.serverTimestamp();
+  let out = v, merged = null;
+  try {
+    await coTimeout(SY.fs.runTransaction(async tx => {
+      const d = await tx.get(ref), x = d.exists ? d.data() : null;
+      out = v; merged = null;
+      if (x && !x.del && bj && x.j !== bj && x.j !== v.j) {
+        let r = null; try { r = JSON.parse(x.j); } catch (e) {}
+        if (r && r.id === id && recSafe(r)) { merged = syMerge3(JSON.parse(bj), JSON.parse(v.j), r); const j = coJson(merged); out = { j, crew: v.crew, h: coH(j, v.crew) }; }
+      }
+      tx.set(ref, { j: out.j, ts: TS, del: false, crew: out.crew, by });
+    }), 30000);
+  } catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; SY.denied++; return; }
+  st.h[p] = out.h; st.by[p] = by; coCsSet(p, out.crew); coSetBase(p, out.j);
+  if (merged) { const cur = coCur(kind, id); if (cur) { coPutPart(kind, sub, cur, merged); SY.merged = true; } }
+}
+/** Invio di un gruppo in un colpo solo: false se il database ne ha rifiutato qualcuno */
+async function coWriteBatch(part, st) {
+  const TS = firebase.firestore.FieldValue.serverTimestamp(), b = SY.fs.batch(), done = [];
+  for (const [p, v] of part) {
+    const by = st.by[p] || st.uid, crew = v ? v.crew : (coCs(p) || ['*']);
+    b.set(coDoc(p), v ? { j: v.j, ts: TS, del: false, crew, by } : { j: '', ts: TS, del: true, crew, by });
+    done.push([p, v, by, crew]);
+  }
+  try { await coTimeout(b.commit(), 60000); }
+  catch (e) { if (/permission/.test((e && e.code) || '')) return false; throw e; }
+  for (const [p, v, by, crew] of done) {
+    if (v) { st.h[p] = v.h; st.by[p] = by; coCsSet(p, crew); coSetBase(p, v.j); } else { delete st.h[p]; coSetBase(p, null); }
+  }
+  return true;
 }
 async function syPush() {
   clearTimeout(SY.timer);
@@ -492,13 +534,24 @@ async function syPush() {
   try {
     if (navigator.onLine === false) { SY.pending = syChanges().length; syStatus(SY.pending ? 'sending' : 'ok'); return; }
     await syPushAtt();
-    const ops = syChanges().filter(([, v]) => !(v && v.j.length > 1000000));
-    SY.pending = ops.length;
-    if (ops.length) syStatus('sending');
-    for (let i = 0; i < ops.length; i += 25) {
-      await Promise.all(ops.slice(i, i + 25).map(o => coWrite(o, st)));
+    const all = syChanges().filter(([, v]) => !(v && v.j.length > 1000000));
+    SY.pending = all.length;
+    if (all.length) syStatus('sending');
+    // modifiche a schede già online (un altro può averle appena cambiate): una per una, con il controllo
+    const upd = all.filter(([p, v]) => v && st.h[p] !== undefined && SY.base.has(p)), us = new Set(upd), ops = all.filter(o => !us.has(o));
+    SY.merged = false;
+    for (let i = 0; i < upd.length; i += 10) {
+      await Promise.all(upd.slice(i, i + 10).map(o => coWriteTx(o, st)));
       if (SY.st !== st) return;
-      SY.pending = Math.max(0, SY.pending - 25);
+      SY.pending = Math.max(0, SY.pending - Math.min(10, upd.length - i));
+    }
+    if (SY.merged) { SY.merged = false; coRendered(); }
+    // a gruppi di 100 in un solo invio; se il database ne rifiuta uno, quel gruppo si rimanda uno per uno
+    for (let i = 0; i < ops.length; i += 100) {
+      const part = ops.slice(i, i + 100);
+      if (!(await coWriteBatch(part, st))) await Promise.all(part.map(o => coWrite(o, st)));
+      if (SY.st !== st) return;
+      SY.pending = Math.max(0, SY.pending - part.length);
       sySaveState();
     }
     if (st.owner) await coSyncMembers();
@@ -531,40 +584,67 @@ async function coSyncMembers() {
 /* ---------- Ricezione dei dati dell'impresa ---------- */
 function syUnlisten() { SY.unsubs.forEach(f => { try { f(); } catch (e) {} }); SY.unsubs = []; SY.waiting = 0; }
 const coReadSubs = () => SYNC_COLLS.flatMap(coSubs).filter(coCanRead);
+/* Arrivi dall'impresa: la prima volta (e una volta a settimana) tutto l'elenco, poi solo le schede cambiate
+   dall'ultima volta (campo ts, l'ora del server). Così aprire l'app non rilegge 2 anni di schede (letture a pagamento). */
+const coListenKey = subs => subs.join(',') + (SY.st && !SY.st.owner && can('vede') ? '|tutti' : '');
+// chi vede tutto (titolare, amministrazione): elenco intero una volta a settimana, poi solo le novità
+const CO_FULL_EVERY = 7 * 864e5, CO_OVERLAP = 0; // l'ora salvata è arrotondata al millesimo: le schede dell'ultimo istante si rileggono comunque
 function syListen() {
   syUnlisten();
   if (!SY.user || !syncOn() || SY.gone) return;
-  const st = SY.st, subs = coReadSubs(), first = new Set();
+  const st = SY.st, subs = coReadSubs(), first = new Set(), gen = (SY.gen = (SY.gen || 0) + 1);
   if (!st.owner) coPrune(subs);
-  SY.listening = subs.join(',');
+  st.since = st.since || {}; st.full = st.full || {};
+  SY.listening = coListenKey(subs);
   SY.waiting = subs.length + 1;
-  const done = k => { if (first.has(k)) return; first.add(k); SY.waiting--; if (!SY.waiting) { syPullMissingAtt(); sySchedule(300); } };
+  const live = () => SY.st === st && SY.gen === gen;
+  const done = k => { if (first.has(k)) return; first.add(k); SY.waiting--; next(); if (!SY.waiting) { syPullMissingAtt(); sySchedule(300); } };
   const fail = e => {
-    if (SY.st !== st) return;
+    if (!live()) return;
     SY.err = syErr(e); syStatus('error');
     syUnlisten(); SY.waiting = 1; // niente invii finché non si sono ricevuti di nuovo i dati
-    setTimeout(() => { if (SY.st === st && !SY.unsubs.length) syListen(); }, 30000);
+    setTimeout(() => { if (live() && !SY.unsubs.length) syListen(); }, 30000);
   };
   // la propria scheda: se il titolare toglie l'accesso o cambia il ruolo
   // senza rete Firebase risponde "dalla memoria" (vuota): quelle risposte non valgono, si aspetta il server
   const MD = { includeMetadataChanges: true };
   SY.unsubs.push(coDoc('members/' + st.uid).onSnapshot(MD, d => { if (SY.st === st && !d.metadata.fromCache) coMeDoc(d); }, () => {}));
-  SY.unsubs.push(coDoc('settings/main').onSnapshot(MD, d => { if (SY.st !== st || d.metadata.fromCache) return; coSettingsDoc(d); done('settings'); }, fail));
-  for (const sub of subs) {
-    let q = coCol(sub);
-    if (!st.owner && !can('vede') && CO_CREW.has(sub)) q = q.where('crew', 'array-contains-any', [st.mid, '*']);
-    SY.unsubs.push(q.onSnapshot(MD, snap => { if (SY.st !== st || snap.metadata.fromCache) return; coApply(sub, snap, !first.has(sub)); done(sub); }, fail));
-  }
   if (st.owner) {
     SY.unsubs.push(coCol('members').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.joined.clear(); s.forEach(d => { const x = d.data(); SY.joined.set(x.mid, { uid: d.id, d: x }); }); coTeamRefresh(); sySchedule(800); }, () => {}));
     SY.unsubs.push(coCol('invites').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
   }
+  // un elenco alla volta: si apre il successivo quando il precedente è arrivato (meno peso sul telefono)
+  const todo = [() => SY.unsubs.push(coDoc('settings/main').onSnapshot(MD, d => { if (!live() || d.metadata.fromCache) return; coSettingsDoc(d); done('settings'); }, e => fail(e)))];
+  for (const sub of subs) todo.push(() => {
+    let q = coCol(sub);
+    const crewQ = !st.owner && !can('vede') && CO_CREW.has(sub), key = sub + (crewQ ? '#c' : '');
+    if (crewQ) q = q.where('crew', 'array-contains-any', [st.mid, '*']);
+    // chi vede solo i suoi lavori scarica sempre il suo elenco (piccolo): così se viene tolto da un lavoro
+    // il lavoro sparisce subito dal suo telefono (con "solo le novità" non se ne accorgerebbe)
+    const now = Date.now(), inc = !crewQ && !!st.since[key] && now - (st.full[key] || 0) < CO_FULL_EVERY;
+    if (inc) q = q.where('ts', '>', firebase.firestore.Timestamp.fromMillis(st.since[key] - CO_OVERLAP));
+    SY.unsubs.push(q.onSnapshot(MD, snap => {
+      if (!live() || snap.metadata.fromCache) return;
+      const isFirst = !first.has(sub);
+      let mx = st.since[key] || 0;
+      // tutto l'elenco (non solo i cambi): le proprie schede confermate mentre la risposta era "dalla memoria" non tornano come cambi
+      for (const d of snap.docs) { const t = d.get('ts'); if (t && t.toMillis && t.toMillis() > mx) mx = t.toMillis(); }
+      st.since[key] = mx; const gn = isFirst ? snap.size : snap.docChanges().length; SY.got = (SY.got || 0) + gn; (SY.gotBy || (SY.gotBy = {}))[key] = (SY.gotBy[key] || 0) + gn;
+      if (isFirst && !inc) st.full[key] = now;
+      coApply(sub, snap, isFirst, inc);
+      done(sub);
+    }, fail));
+  });
+  let at = 0;
+  const next = () => { if (at < todo.length && live()) todo[at++](); };
+  next();
 }
 /** Permessi ridotti dal titolare: via dal telefono quello che la persona non può più vedere */
 function coPrune(subs) {
   const ok = new Set(subs); let n = 0;
   for (const kind of SYNC_COLLS) for (const sub of coSubs(kind)) {
     if (ok.has(sub)) continue;
+    if (SY.st.since) [sub, sub + '#c'].forEach(k => { delete SY.st.since[k]; if (SY.st.full) delete SY.st.full[k]; }); // se torna visibile: di nuovo l'elenco intero
     if (sub === kind) { if ((db[kind] || []).length) { n += db[kind].length; for (const r of db[kind].slice()) coDrop(kind, r.id); db[kind] = []; } continue; }
     const f = coFields(sub);
     for (const r of db[kind] || []) { if (f.some(k => k in r)) { f.forEach(k => delete r[k]); n++; } delete SY.st.h[sub + '/' + r.id]; SY.parts.delete(sub + '/' + r.id); coSetBase(sub + '/' + r.id, null); }
@@ -599,7 +679,7 @@ function coSettingsDoc(d) {
   if (!o || typeof o !== 'object' || !recSafe(o)) return;
   if (st.owner && st.h[p] !== undefined && coH(coJson(coSettings()), ['*']) !== st.h[p]) return; // cambiate qui e non ancora inviate
   coApplySettings(o); st.h[p] = rh; sySaveState(); coRendered();
-  if (!st.owner && coReadSubs().join(',') !== SY.listening) setTimeout(syListen, 0); // il titolare ha cambiato i permessi
+  if (!st.owner && coListenKey(coReadSubs()) !== SY.listening) setTimeout(syListen, 0); // il titolare ha cambiato i permessi
 }
 /* ---------- Stessa scheda cambiata su due telefoni ----------
    Per ogni documento il telefono ricorda l'ultima versione comune con l'impresa (la "base"). Se arriva una
@@ -673,8 +753,8 @@ function coDrop(kind, id) {
   for (const s of coSubs(kind)) { delete SY.st.h[s + '/' + id]; SY.parts.delete(s + '/' + id); coSetBase(s + '/' + id, null); }
   return 1;
 }
-function coApply(sub, snap, isFirst) {
-  if (!dbReady) { setTimeout(() => coApply(sub, snap, isFirst), 300); return; }
+function coApply(sub, snap, isFirst, partial) {
+  if (!dbReady) { setTimeout(() => coApply(sub, snap, isFirst, partial), 300); return; }
   const st = SY.st, h = st.h, kind = coKindOf(sub), fields = coFields(sub), needAtt = [], seen = new Set();
   let changed = 0;
   // al primo arrivo si guarda tutto l'elenco (le risposte "dalla memoria" sono state saltate)
@@ -688,7 +768,7 @@ function coApply(sub, snap, isFirst) {
     }
     if (d.metadata.hasPendingWrites) continue; // è un nostro invio non ancora confermato
     const x = d.data();
-    st.by[p] = x.by; SY.crewSeen.set(p, x.crew || []);
+    st.by[p] = x.by; coCsSet(p, x.crew || []);
     const cur = coCur(kind, id);
     if (x.del) {
       SY.parts.delete(p);
@@ -708,8 +788,7 @@ function coApply(sub, snap, isFirst) {
       const bj = h[p] !== undefined && SY.base.get(p);
       if (!bj) continue;
       const loc = coSplit(kind, cur).find(y => y[0] === sub)[1], m = syMerge3(JSON.parse(bj), loc, r);
-      if (sub === kind) { const keep = {}; coSubs(kind).slice(1).forEach(s2 => coFields(s2).forEach(k => { if (k in cur) keep[k] = cur[k]; })); Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, m, keep); }
-      else { fields.forEach(k => delete cur[k]); fields.forEach(k => { if (k in m) cur[k] = m[k]; }); }
+      coPutPart(kind, sub, cur, m);
       h[p] = rh; coSetBase(p, x.j); changed++; SY.dirty = true;
       continue;
     }
@@ -729,8 +808,8 @@ function coApply(sub, snap, isFirst) {
     }
     h[p] = rh; coSetBase(p, x.j); changed++;
   }
-  // primo arrivo: le schede già inviate che l'impresa non ha più (o che non vede più) si tolgono
-  if (isFirst && sub === kind) for (const r of (db[kind] || []).slice()) if (!seen.has(r.id) && h[kind + '/' + r.id] !== undefined) changed += coDrop(kind, r.id);
+  // primo arrivo dell'elenco intero: le schede già inviate che l'impresa non ha più (o che non vede più) si tolgono
+  if (isFirst && !partial && sub === kind) for (const r of (db[kind] || []).slice()) if (!seen.has(r.id) && h[kind + '/' + r.id] !== undefined) changed += coDrop(kind, r.id);
   sySaveState();
   if (changed) coRendered();
   if (needAtt.length) syPullAtt(needAtt);
