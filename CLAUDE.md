@@ -12,7 +12,7 @@
 - Si lavora e si pubblica direttamente su `main` (niente pull request). Push: `git -c push.negotiate=true push -q origin main`; un avviso "repository moved" o "push negotiation failed" non vuol dire che non sia andato. Controlla con `git ls-remote origin main`.
 - Controllo della pubblicazione: `gh api "repos/parisottotanara-dev/Cantiere-in-Tasca-PRO/actions/runs?per_page=1" --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
 - Dalla sandbox il sito pubblicato **non si apre** (proxy), e nemmeno `apis.google.com`: prova in locale con `python3 -m http.server 8805` e Playwright (già installato).
-- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `47 OK, 0 KO`; se tocchi `sync.js` anche `tests/impresa_test.js` (29 OK) e `tests/impresa_severo_test.js` (50 OK: tutti i ruoli, senza rete, modifiche insieme, permessi cambiati, sicurezza; servono il simulatore); prima di una versione importante anche `tests/stress_test.js` (2 anni di un'impresa di 27 persone, 76 OK, ~2 minuti; se il simulatore è pieno di prove vecchie diventa lentissimo: riavvialo) (aggiorna/aggiungi prove quando cambi i permessi).
+- Prima di pubblicare: `node tests/pro_test.js http://localhost:8805/` → deve dire `51 OK, 0 KO`; se tocchi `sync.js` anche `tests/impresa_test.js` (29 OK) e `tests/impresa_severo_test.js` (50 OK: tutti i ruoli, senza rete, modifiche insieme, permessi cambiati, sicurezza; servono il simulatore); prima di una versione importante anche `tests/stress_test.js` (2 anni di un'impresa di 27 persone, 76 OK, ~2 minuti; se il simulatore è pieno di prove vecchie diventa lentissimo: riavvialo) (aggiorna/aggiungi prove quando cambi i permessi).
 - Nomi delle memorie propri della PRO (stesso dominio delle altre app): `citpro.data.v1`, `citpro.where`, `citpro.me`, IndexedDB `cantiere-pro`, cache `citpro-…`. Non usare mai i nomi `cit.…` dell'app base.
 
 ## Com'è fatta
@@ -22,6 +22,7 @@
   - Permessi a livelli in `PERM_AREAS` (vede, lavori, clienti, prezzi, preventivi, bolle, materiali, fatture, conti, manut, dico); ruoli di partenza in `ROLE_DEFAULTS` (tabella nel README).
   - Funzioni: `me()`, `isBoss()`, `lvl(area)`, `can(area, livello)`, `seePrices()`, `seeClient()`, `seeJob(j)`, `myJobs()`.
   - Lavori: `j.boss` (responsabile), `j.crew` (squadra), `j.by` (chi l'ha creato).
+  - Fatture fuori dalla pagina Fatture (dalla rata di un lavoro, dalla bolla): pulsanti e domande solo con `can('fatture', 2)` (`rateInvOk`); `invForm` lo ricontrolla (v8: chi aveva "Incassi" creava fatture senza permesso).
   - Ogni tocco passa da `permGuard(azione, id)` (tabella `ACT_PERM`): **ogni nuova azione va aggiunta lì** se non deve essere per tutti.
   - "Vedi l'app come…": il titolare impersona una persona (salvato in localStorage `citpro.me`); banner giallo "Anteprima" con "Torna al titolare".
 - I permessi sono applicati in: schede in basso, agenda, elenchi lavori/materiali/bolle/da ordinare, promemoria, pagina del lavoro, moduli (campi nascosti ma conservati), menu "+", riepilogo (per chi non è titolare diventa "Profilo").

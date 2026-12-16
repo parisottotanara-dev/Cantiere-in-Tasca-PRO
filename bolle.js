@@ -77,7 +77,7 @@ function viewBolla(b) {
         <button class="btn" data-a="downloadBolla" data-id="${b.id}">${ICON.download} Scarica PDF</button>
         <button class="btn" data-a="editBolla" data-id="${b.id}">${ICON.edit} Modifica</button>
         ${typeof dicoBollaBtn === 'function' ? dicoBollaBtn(b) : ''}
-        ${typeof bollaInv === 'function' ? `<button class="btn green" data-a="invFromBolla" data-id="${b.id}">🧾 ${bollaInv(b) ? 'Fattura ' + esc(bollaInv(b).num ? 'n. ' + invLabel(bollaInv(b)) : '(bozza)') : 'Crea fattura'}</button>` : ''}
+        ${typeof bollaInv === 'function' && can('fatture', 2) ? `<button class="btn green" data-a="invFromBolla" data-id="${b.id}">🧾 ${bollaInv(b) ? 'Fattura ' + esc(bollaInv(b).num ? 'n. ' + invLabel(bollaInv(b)) : '(bozza)') : 'Crea fattura'}</button>` : ''}
       </div>
       ${job ? `<button class="btn full" data-a="openJob" data-id="${job.id}">Apri il lavoro collegato →</button>`
         : `<button class="btn green full" data-a="jobFromBolla" data-id="${b.id}">${ICON.calendar} Crea il lavoro in agenda con questi dati</button>`}

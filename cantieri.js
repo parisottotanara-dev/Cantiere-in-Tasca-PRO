@@ -93,7 +93,7 @@ function ratesCard(j) {
       : r.due ? `${late ? '<b class="out">Scaduta</b> · prevista' : 'Prevista'} il ${dd(r.due)}` : 'Data non indicata';
     return `<button class="item" data-a="rateEdit" data-id="${j.id}:${r.id}">
       <div class="main"><div class="t">${rateName(j, r)}${r.kind !== 'saldo' && r.pct != null && r.pct !== '' ? ` <span class="muted">· ${numIn(num(r.pct))}%</span>` : ''}</div>
-        <div class="s" style="white-space:normal">${st}${f ? `<br><span class="chip blue">🧾 ${f.num ? 'Fatt. ' + esc(invLabel(f)) : 'Fattura in bozza'}</span>` : ''}</div></div>
+        <div class="s" style="white-space:normal">${st}${f && can('fatture') ? `<br><span class="chip blue">🧾 ${f.num ? 'Fatt. ' + esc(invLabel(f)) : 'Fattura in bozza'}</span>` : ''}</div></div>
       <div class="r num ${r.paid ? 'in' : ''}">${eur(a)}<small>${r.paid ? '✓' : '<span class="out">Da incassare</span>'}</small></div></button>`;
   };
   return `<div class="sec">Pagamenti</div>
@@ -124,7 +124,7 @@ function rateForm(j, r) {
     <label class="check"><input type="checkbox" name="paid" ${r.paid ? 'checked' : ''}> Incassata</label><div style="height:12px"></div>
     <div class="row"><label>Data incasso<input type="date" name="paidDate" value="${esc(r.paidDate || '')}"></label>
       <label>Pagamento<select name="payMethod">${opt('', r.payMethod || '', '—')}${['Contanti', 'Bonifico', 'POS / Carta', 'Assegno', 'Altro'].map(x => opt(x, r.payMethod)).join('')}</select></label></div>
-    <button type="button" class="btn full green" data-rinv>${invLbl()}</button>`;
+    ${rateInvOk(r) ? `<button type="button" class="btn full green" data-rinv>${invLbl()}</button>` : ''}`;
   return openSheet(rateName(j, r), body, {
     isNew: false, noDelete: isSaldo,
     apply: v => {
@@ -141,7 +141,7 @@ function rateForm(j, r) {
       if (wantInv) return rateInvoice(j, r);
       if (r.paid && !wasPaid) {
         toast(`${rateName(j, r)} incassata: ${eur(rateAmt(j, r))}`);
-        if (!(r.invId && getInv(r.invId)) && await askConfirm(isSaldo ? 'Vuoi fare la fattura di saldo?' : "Vuoi fare la fattura d'acconto?",
+        if (!(r.invId && getInv(r.invId)) && can('fatture', 2) && await askConfirm(isSaldo ? 'Vuoi fare la fattura di saldo?' : "Vuoi fare la fattura d'acconto?",
           isSaldo ? 'Fattura per la parte che resta, con il riferimento alle fatture d\'acconto già fatte.' : `Un acconto incassato va fatturato: l'app prepara la fattura di ${eur(rateAmt(j, r))} con i dati del cliente.`,
           'Sì, prepara la fattura', 'Non ora', true)) rateInvoice(j, r);
       }
@@ -153,13 +153,16 @@ function rateForm(j, r) {
       }, 0);
       f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
       f.paid.addEventListener('change', () => { if (f.paid.checked && !f.paidDate.value) f.paidDate.value = today(); });
-      f.querySelector('[data-rinv]').addEventListener('click', () => { wantInv = true; f.closest('.sheet').querySelector('[data-x]').click(); });
+      if (f.querySelector('[data-rinv]')) f.querySelector('[data-rinv]').addEventListener('click', () => { wantInv = true; f.closest('.sheet').querySelector('[data-x]').click(); });
     }
   });
 }
+/** Fattura della rata: aprirla serve "Fatture: guardare", prepararla "Fatture: crea" (chi segna gli incassi non per forza fa le fatture) */
+const rateInvOk = r => r.invId && getInv(r.invId) ? can('fatture') : can('fatture', 2);
 /** Apre la fattura della rata, o la prepara */
 function rateInvoice(j, r) {
   const ex = r.invId && getInv(r.invId);
+  if (!rateInvOk(r)) { toast('Non hai il permesso per le fatture'); return; }
   if (ex) { A.openInv(ex.id); return; }
   const f = invFromRate(j, r); db.fatture.push(f); r.invId = f.id; save();
   go({ invId: f.id }); invForm(f);

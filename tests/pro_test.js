@@ -151,6 +151,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('dopo il riavvio resta l\'anteprima', /Luca Operaio/.test(await main()) && !(await tabs()).includes('soldi'));
   await p.evaluate(() => setMe(null));
 
+  // ---- operaio che segna gli incassi ma NON fa le fatture: da un lavoro non deve poter creare una fattura
+  await p.evaluate(() => { setMe(null); member('op1').p = { prezzi: 1, conti: 2, fatture: 0 }; A.rateStart('j1'); save(); document.querySelectorAll('.sheet-wrap,.ask-wrap').forEach(x => x.remove()); setMe('op1'); A.openJob('j1'); });
+  await p.waitForTimeout(300);
+  const nf0 = await p.evaluate(() => db.fatture.length);
+  await p.evaluate(() => A.rateEdit('j1:' + getJob('j1').rate[0].id)); await p.waitForTimeout(400);
+  ok('operaio senza fatture: nella rata niente pulsante "Fai la fattura"', await p.evaluate(() => !!document.querySelector('.sheet-wrap') && !document.querySelector('.sheet-wrap [data-rinv]') && !/fattura/i.test(document.querySelector('.sheet-wrap').innerText)), await p.evaluate(() => (document.querySelector('.sheet-wrap') || {}).innerText + ' / me=' + me().id + ' f=' + lvl('fatture') + ' ok=' + rateInvOk(getJob('j1').rate[0]) + ' src=' + rateForm.toString().includes('rateInvOk')));
+  await p.check('.sheet-wrap [name=paid]'); await p.click('.sheet-wrap [data-x]').catch(() => {}); await p.waitForTimeout(600);
+  ok('operaio senza fatture: incassa la rata e non gli propone la fattura', await p.evaluate(() => !document.querySelector('.ask-wrap') && getJob('j1').rate[0].paid === true));
+  await p.evaluate(() => { try { rateInvoice(getJob('j1'), getJob('j1').rate[0]); } catch (e) {} try { invForm(); } catch (e) {} });
+  await p.waitForTimeout(300);
+  ok('operaio senza fatture: anche forzando, nessuna fattura creata', await p.evaluate(n => db.fatture.length === n && !document.querySelector('.sheet-wrap'), nf0));
+  await p.evaluate(() => { setMe(null); member('op1').p = { fatture: 2, conti: 2, prezzi: 1 }; save(); document.querySelectorAll('.sheet-wrap,.ask-wrap').forEach(x => x.remove()); setMe('op1'); A.rateEdit('j1:' + getJob('j1').rate[0].id); }); await p.waitForTimeout(400);
+  ok('con il permesso "Fatture: crea" il pulsante c\'è', await p.evaluate(() => !!document.querySelector('.sheet-wrap [data-rinv]')));
+  await p.evaluate(() => { document.querySelectorAll('.sheet-wrap,.ask-wrap').forEach(x => x.remove()); setMe(null); delete member('op1').p; save(); render(); });
+
   // backup e ripristino tengono la squadra
   ok('la squadra è nel backup', await p.evaluate(() => JSON.parse(JSON.stringify(db)).settings.team.members.length === 5));
   ok('file di backup con crew non valida rifiutato', await p.evaluate(() => !recSafe({ jobs: [{ id: 'x', crew: ['<img src=x onerror=1>'] }] })));

@@ -372,6 +372,7 @@ function iLineRow(l, i, def) {
 }
 function defaultIva() { const B = biz(); if (B.regime === 'RF19') return 'N2.2'; return { forf: 'N2.2', occ: 'N1', '0': 'N1' }[B.iva] || B.iva || '22'; }
 function invForm(f) {
+  if (typeof can === 'function' && !can('fatture', 2)) { toast('Non hai il permesso per le fatture'); return; }
   const isNew = !f;
   f = f || newInvoice({});
   if (locked(f)) { toast('Fattura trasmessa: per correggerla usa una nota di credito'); return; }
