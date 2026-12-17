@@ -67,9 +67,38 @@ Il codice di un'app web si può sempre scaricare: la protezione vera sta qui, ne
    Chi entra in uno di questi due account può cambiare l'app o vedere i dati: sono le vere chiavi di casa.
 6. Se un giorno passi al piano a pagamento (Blaze): **Fatturazione → Budget e avvisi** → avviso a 5 €.
 
+## 8. Imprese abilitate (codice di attivazione)
+Dalla versione 9 un'impresa si può aprire solo con un **codice di attivazione** che dai tu. Chi copia l'app
+o la usa senza il tuo permesso non può creare un'impresa sul tuo database, e puoi **sospendere** un'impresa
+(per esempio se non paga) senza cancellarle i dati. Tutto si fa da **console.firebase.google.com** → progetto
+`cantiere-in-tasca-pro` → **Firestore Database → Dati**.
+
+**La prima volta (prima di pubblicare le regole nuove!)**
+1. Apri la raccolta **companies**: a sinistra c'è un codice lungo per ogni impresa già aperta (per esempio quella
+   dell'amico idraulico). Copialo (tieni premuto o seleziona e copia).
+2. Torna alla radice e tocca **+ Avvia raccolta** → ID raccolta: `abilitate` → Avanti.
+3. ID documento: **incolla quel codice**. Campo: `nome`, tipo *string*, valore: il nome dell'impresa → **Salva**.
+   (Ripeti dal punto 3 con "+ Aggiungi documento" se le imprese già aperte sono più di una.)
+4. **Regole** → cancella tutto, incolla il contenuto del file `firestore.rules` → **Pubblica**.
+   Se dimentichi i punti 1-3, l'impresa già aperta si ferma finché non la abiliti (i dati non si perdono).
+
+**Nuova impresa**
+1. Raccolta `abilitate` → **+ Aggiungi documento** → tocca **ID automatico** (crea un codice lungo a caso).
+2. Campo `nome` (string) = nome dell'impresa → **Salva**.
+3. Copia l'ID del documento e mandalo al titolare dell'impresa con l'indirizzo dell'app: al primo accesso, in
+   "Crea l'impresa", scrive il nome e il **codice di attivazione**. Il codice vale per una sola impresa.
+
+**Sospendere / riattivare**
+- Apri il documento dell'impresa in `abilitate` → **+ Aggiungi campo** → `attiva`, tipo *boolean*, `false` → Salva.
+  L'app di tutta la squadra mostra "Questa impresa non è abilitata"; i dati restano su telefoni e database.
+- Per riattivarla metti `attiva` a `true` (o cancella il campo). Cancellare il documento = impresa sospesa.
+
+L'app funziona sempre anche **senza account** (dati solo sul telefono): il codice serve per l'account dell'impresa.
+
 ## Se qualcosa non va
 - *"Questo indirizzo dell'app non è autorizzato"* → manca il passo 2.3 (dominio autorizzato).
 - *"Questo tipo di accesso non è attivo"* → manca il passo 2.2.
 - *"Il servizio online ha rifiutato i dati"* → le regole del passo 3.5 non sono pubblicate.
+- *"Questa impresa non è abilitata"* / *"Il codice di attivazione non è giusto"* → passo 8.
 - "Accedi con Google" non si apre dall'app sulla schermata Home → usare "Accedi con email".
 - Una copia dell'app su un altro sito dà errore di accesso → è giusto: è il passo 7.2 che funziona.

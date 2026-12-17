@@ -7,6 +7,10 @@ const URL = process.argv[2] || 'http://localhost:8805/';
 const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : 'KO ', n, c ? '' : (x || '')); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const run = Date.now().toString(36);
+// codice di attivazione: nel simulatore lo crea la prova (nel progetto vero il proprietario dalla console)
+const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); const f = { nome: { stringValue: 'prova' } }; if (x.off) f.attiva = { booleanValue: false };
+  const r = await fetch(`http://127.0.0.1:8085/v1/projects/demo-pro/databases/(default)/documents/abilitate?documentId=${k}`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: f }) });
+  if (!r.ok) throw new Error('abilita: ' + r.status); return k; };
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const phone = async name => {
@@ -31,7 +35,7 @@ const run = Date.now().toString(36);
   await emailLogin(T, `titolare.${run}@prova.it`, true);
   await T.waitForSelector('.ask [data-new]', { timeout: 40000 });
   await T.fill('.ask [data-n]', 'Idraulica Bianchi');
-  await T.click('.ask [data-new]');
+  await T.fill('.ask [data-k]', await abilita()); await T.click('.ask [data-new]');
   ok('titolare: impresa creata', await until(T, () => syncOn() && SY.st.owner && SY.waiting === 0));
   await T.evaluate(() => {
     const t = team(); bossMember().name = 'Bruno Bianchi';

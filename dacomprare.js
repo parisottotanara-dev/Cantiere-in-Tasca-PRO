@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* =====================================================================
    DA ORDINARE: note dei materiali che serviranno per lavori futuri

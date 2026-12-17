@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* ================= Mestieri =================
    Il mestiere scelto (db.settings.trade) decide:
    - il colore dell'app (chiaro e scuro);

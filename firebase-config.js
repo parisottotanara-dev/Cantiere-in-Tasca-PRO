@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* Impostazioni del servizio Firebase per account e sincronizzazione (vedi GUIDA-ACCOUNT.md).
    Si copiano da console.firebase.google.com → Impostazioni progetto → Le tue app → Configurazione SDK.
    Non sono segrete: dicono solo all'app quale progetto usare. La protezione dei dati è data

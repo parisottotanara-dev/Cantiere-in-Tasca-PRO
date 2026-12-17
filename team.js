@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* ================= Squadra e permessi (Cantiere in Tasca PRO) =================
    Chi fa parte dell'impresa e cosa può fare.
@@ -344,7 +345,7 @@ function viewProfile() {
     <div class="sec">Promemoria</div>
     <div class="card"><button class="btn full" data-a="notifForm">🔔 Promemoria: impostazioni</button></div>
     ${typeof syncCard === 'function' ? syncCard() : ''}
-    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · Versione ${APP_VERSION}</p>`
+    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · Versione ${APP_VERSION} · © 2026 parisottotanara-dev</p>`
   };
 }
 function teamCard() {

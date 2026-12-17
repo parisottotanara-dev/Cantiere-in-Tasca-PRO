@@ -78,6 +78,10 @@ const REP = (() => {
 })();
 const near = (a, b) => Math.abs(a - b) < 0.05;
 
+// codice di attivazione: nel simulatore lo crea la prova (nel progetto vero il proprietario dalla console)
+const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); const f = { nome: { stringValue: 'prova' } }; if (x.off) f.attiva = { booleanValue: false };
+  const r = await fetch(`http://127.0.0.1:8085/v1/projects/demo-pro/databases/(default)/documents/abilitate?documentId=${k}`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: f }) });
+  if (!r.ok) throw new Error('abilita: ' + r.status); return k; };
 (async () => {
   console.log(`Impresa finta: ${team.length + 1} persone, ${D.jobs.length} lavori, ${D.materials.length} materiali, ${D.todo.length} da ordinare, ${D.bolle.length} bolle, ${D.quotes.length} preventivi, ${D.fatture.length} fatture, ${D.moves.length} movimenti = ${tot} schede`);
   const b = await chromium.launch(); const errs = [];
@@ -95,7 +99,7 @@ const near = (a, b) => Math.abs(a - b) < 0.05;
   const T = await phone('titolare');
   await T.goto(URL); await T.waitForTimeout(700); await T.click('#welcome [data-trade=idraulico]');
   await login(T, `tit.${run}@prova.it`, true);
-  await T.waitForSelector('.ask [data-new]', { timeout: 40000 }); await T.fill('.ask [data-n]', 'Grandi Impianti srl'); await T.click('.ask [data-new]');
+  await T.waitForSelector('.ask [data-new]', { timeout: 40000 }); await T.fill('.ask [data-n]', 'Grandi Impianti srl'); await T.fill('.ask [data-k]', await abilita()); await T.click('.ask [data-new]');
   ok('titolare: impresa creata', await until(T, () => syncOn() && SY.st.owner && SY.waiting === 0));
   let t = Date.now();
   await T.evaluate(([D, team]) => { const tm = window.team(); bossMember().name = 'Bruno'; tm.members.push(...team); Object.keys(D).forEach(k => db[k].push(...D[k])); save(); syPush(); }, [D, team]);

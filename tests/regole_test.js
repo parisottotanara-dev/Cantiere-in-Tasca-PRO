@@ -30,6 +30,15 @@ const LV = {
     op = who('uOp', 'op@x.it'), op2 = who('uOp2', 'op2@x.it'), estraneo = who('uX', 'x@x.it'), anon = env.unauthenticatedContext().firestore(),
     nonVerif = who('uNV', 'nv@x.it', false);
 
+  // ---------- Imprese abilitate dal proprietario dell'app (dalla console) ----------
+  const abil = (cid, x = { nome: 'prova' }) => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'abilitate', cid), x));
+  await abil(C); await abil('zz');
+  await t('senza codice di attivazione non si apre un\'impresa', assertFails(setDoc(doc(estraneo, 'companies/NonAbilitata12345678'), { name: 'A', owner: 'uX', created: serverTimestamp() })));
+  await t('nessuno si abilita da solo', assertFails(setDoc(doc(estraneo, 'abilitate/Furbo1234567890123'), { nome: 'x' })));
+  await t('nessuno vede l\'elenco delle imprese abilitate', assertFails(getDocs(collection(estraneo, 'abilitate'))));
+  await t('chi conosce il codice vede se è abilitata', assertSucceeds(getDoc(doc(estraneo, 'abilitate', C))));
+  await t('senza accesso non si legge neanche quello', assertFails(getDoc(doc(anon, 'abilitate', C))));
+
   // ---------- Nascita dell'impresa ----------
   await t('non si apre un\'impresa a nome di un altro', assertFails(setDoc(doc(estraneo, 'companies/zz'), { name: 'A', owner: 'uBoss', created: serverTimestamp() })));
   {
@@ -144,6 +153,18 @@ const LV = {
   await t('un estraneo non vede l\'impresa', assertFails(getDoc(doc(estraneo, 'companies', C))));
   await t('senza accesso non si vede niente', assertFails(getDoc(doc(anon, 'companies', C, 'settings/team'))));
   await t('fuori dalle imprese è tutto chiuso', assertFails(setDoc(doc(estraneo, 'users/uX/items/jobs~1'), { j: '{}', ts: serverTimestamp(), del: false })));
+  // ---------- Impresa sospesa dal proprietario dell'app ----------
+  await abil(C, { nome: 'prova', attiva: false });
+  await t('impresa sospesa: il titolare non vede i lavori', assertFails(getDoc(doc(boss, 'companies', C, 'jobs/j1'))));
+  await t('impresa sospesa: l\'operaio non vede i lavori', assertFails(getDoc(doc(op, 'companies', C, 'jobs/j1'))));
+  await t('impresa sospesa: niente nuovi inviti', assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'SospesaCodice12345678'), inv('op3', 'Ugo', 'operaio', LV.op))));
+  await t('impresa sospesa: la persona legge ancora la sua scheda (non le cancella i dati dal telefono)', assertSucceeds(getDoc(doc(op, 'companies', C, 'members', 'uOp'))));
+  await abil(C);
+  await t('riabilitata: il titolare rivede i lavori', assertSucceeds(getDoc(doc(boss, 'companies', C, 'jobs/j1'))));
+  await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), 'abilitate', C)));
+  await t('abilitazione cancellata: non si vede più niente', assertFails(getDoc(doc(boss, 'companies', C, 'jobs/j1'))));
+  await abil(C);
+
   await t('il titolare sospende l\'operaio', assertSucceeds(updateDoc(doc(boss, 'companies', C, 'members', 'uOp'), { active: false })));
   await t('l\'operaio sospeso non vede più niente', assertFails(getDoc(doc(op, 'companies', C, 'jobs/j1'))));
   await t('il titolare toglie il secondo operaio', assertSucceeds(deleteDoc(doc(boss, 'companies', C, 'members', 'uOp2'))));

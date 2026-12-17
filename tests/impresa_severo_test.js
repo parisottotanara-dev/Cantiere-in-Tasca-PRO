@@ -8,6 +8,10 @@ const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : '
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const run = Date.now().toString(36);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+// codice di attivazione: nel simulatore lo crea la prova (nel progetto vero il proprietario dalla console)
+const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); const f = { nome: { stringValue: 'prova' } }; if (x.off) f.attiva = { booleanValue: false };
+  const r = await fetch(`http://127.0.0.1:8085/v1/projects/demo-pro/databases/(default)/documents/abilitate?documentId=${k}`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: f }) });
+  if (!r.ok) throw new Error('abilita: ' + r.status); return k; };
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const phone = async name => {
@@ -57,7 +61,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await T.click('#welcome [data-trade=idraulico]');
   await login(T, `titolare.${run}@prova.it`, true);
   await T.waitForSelector('.ask [data-new]', { timeout: 40000 });
-  await T.fill('.ask [data-n]', 'Idraulica Bianchi'); await T.click('.ask [data-new]');
+  await T.fill('.ask [data-n]', 'Idraulica Bianchi'); await T.fill('.ask [data-k]', await abilita()); await T.click('.ask [data-new]');
   ok('T: impresa creata', await until(T, () => syncOn() && SY.st.owner && SY.waiting === 0));
   await T.evaluate(() => {
     const t = team(); bossMember().name = 'Bruno';
@@ -174,7 +178,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   ok('O2: la modifica arriva al primo telefono dell\'operaio', await until(O, () => getJob('j1').notes === 'Dal secondo telefono', null, 20000));
 
   // ======== Sicurezza: tentativi diretti dell'operaio
-  const otherCid = await (async () => { const Z = await phone('altraimpresa'); await Z.goto(URL); await Z.waitForTimeout(600); await Z.click('#welcome [data-trade=idraulico]'); await login(Z, `z.${run}@prova.it`, true); await Z.waitForSelector('.ask [data-new]', { timeout: 40000 }); await Z.fill('.ask [data-n]', 'Altra'); await Z.click('.ask [data-new]'); await until(Z, () => syncOn()); await Z.evaluate(() => { db.jobs.push({ id: 'zz', title: 'Segreto', amount: 1 }); save(); syPush(); }); await wait(2500); return Z.evaluate(() => SY.st.cid); })();
+  const otherCid = await (async () => { const Z = await phone('altraimpresa'); await Z.goto(URL); await Z.waitForTimeout(600); await Z.click('#welcome [data-trade=idraulico]'); await login(Z, `z.${run}@prova.it`, true); await Z.waitForSelector('.ask [data-new]', { timeout: 40000 }); await Z.fill('.ask [data-n]', 'Altra'); await Z.fill('.ask [data-k]', await abilita()); await Z.click('.ask [data-new]'); await until(Z, () => syncOn()); await Z.evaluate(() => { db.jobs.push({ id: 'zz', title: 'Segreto', amount: 1 }); save(); syPush(); }); await wait(2500); return Z.evaluate(() => SY.st.cid); })();
   const myUid = await O.evaluate(() => SY.st.uid);
   v = await O.evaluate(async ([oc, uid]) => {
     const out = {}, TS = firebase.firestore.FieldValue.serverTimestamp(), cid = SY.st.cid;

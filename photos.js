@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* ================= Foto dei lavori (prima / durante / dopo) =================
    - Le foto stanno nel lavoro (j.photos). Una bolla collegata a un lavoro usa le foto del lavoro;
      una bolla senza lavoro ha le sue (b.photos) e, quando viene collegata, passano al lavoro.

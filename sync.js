@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* ================= Account dell'impresa e sincronizzazione (Cantiere in Tasca PRO) =================
    Facoltativo: senza account l'app funziona come sempre, con i dati solo sul telefono.
    Con l'account i dati sono quelli dell'IMPRESA, condivisi tra le persone della squadra,
@@ -297,8 +298,15 @@ function coParseInvite(s) {
 /* ---------- Collegamento di questo telefono all'impresa ---------- */
 const CO_ERR = {
   'co/invite-missing': 'Questo invito non è più valido: è già stato usato oppure il titolare l\'ha ritirato. Chiedigliene uno nuovo.',
-  'co/invite-expired': 'Questo invito è scaduto (vale 24 ore). Chiedi al titolare di mandartene uno nuovo.'
+  'co/invite-expired': 'Questo invito è scaduto (vale 24 ore). Chiedi al titolare di mandartene uno nuovo.',
+  'co/code-bad': 'Il codice di attivazione non è giusto oppure è già stato usato. Controllalo, o chiedilo a chi ti ha dato l\'app.',
+  'co/off': 'Questa impresa non è abilitata a usare l\'app (o è sospesa). Chiedi a chi ti ha dato l\'app.'
 };
+const coActCode = s => { const m = /^[A-Za-z0-9_-]{6,64}$/.exec(String(s || '').replace(/\s+/g, '')); return m ? m[0] : ''; };
+/** L'impresa è abilitata dal proprietario dell'app? (false = no o sospesa, null = non si sa) */
+async function coEnabled(cid) {
+  try { const d = await SY.fs.doc('abilitate/' + cid).get(); return d.exists && d.data().attiva !== false; } catch (e) { return null; }
+}
 /** Cerca l'impresa di cui questa persona fa parte */
 async function coFind(u, cid) {
   let q;
@@ -320,17 +328,18 @@ async function coAccept(u, inv) {
   const b = SY.fs.batch();
   b.set(SY.fs.doc('companies/' + inv.cid + '/members/' + u.uid), { uid: u.uid, mid: x.mid, name: x.name, email: u.email || '', role: x.role, lv: x.lv, active: true, code: inv.code });
   b.delete(ir);
-  await b.commit();
+  try { await b.commit(); } catch (e) { if ((await coEnabled(inv.cid)) === false) throw { code: 'co/off' }; throw e; }
   let cname = ''; try { const c = await SY.fs.doc('companies/' + inv.cid).get(); cname = c.exists ? c.data().name : ''; } catch (e) {}
   return { cid: inv.cid, cname, mid: x.mid, role: x.role, name: x.name, owner: false };
 }
-/** Crea l'impresa: chi la crea ne è il titolare */
-async function coCreate(u, name) {
-  const cref = SY.fs.collection('companies').doc(), b = SY.fs.batch();
+/** Crea l'impresa con il codice di attivazione (che ne diventa l'id): chi la crea ne è il titolare */
+async function coCreate(u, name, code) {
+  if (!code || (await coEnabled(code)) === false) throw { code: 'co/code-bad' };
+  const cref = SY.fs.collection('companies').doc(code), b = SY.fs.batch();
   const bm = bossMember(), me1 = (bm && bm.name && bm.name !== 'Titolare') ? bm.name : (u.displayName || 'Titolare');
   b.set(cref, { name, owner: u.uid, created: firebase.firestore.FieldValue.serverTimestamp() });
   b.set(cref.collection('members').doc(u.uid), { uid: u.uid, mid: BOSS, name: me1.slice(0, 200), email: u.email || '', role: BOSS, lv: {}, active: true, code: '' });
-  await b.commit();
+  try { await b.commit(); } catch (e) { if (/permission-denied/.test((e && e.code) || '')) throw { code: 'co/code-bad' }; throw e; }
   const biz = db.settings.biz || (db.settings.biz = {}); if (!biz.name) biz.name = name;
   return { cid: cref.id, cname: name, mid: BOSS, role: BOSS, name: me1, owner: true };
 }
@@ -344,6 +353,7 @@ function coAskStart(u) {
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
       <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
       <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
+      <label style="text-align:left">Codice di attivazione<input data-k autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>
       <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
       <div class="wel-or" style="margin:16px 0"><span>oppure</span></div>
       <p><b>Lavori in un'impresa?</b> Apri il link che ti ha mandato il titolare, oppure incollalo qui.</p>
@@ -356,7 +366,9 @@ function coAskStart(u) {
     el.querySelector('[data-new]').onclick = () => {
       const n = el.querySelector('[data-n]').value.trim();
       if (!n) { err.textContent = 'Scrivi il nome dell\'impresa.'; el.querySelector('[data-n]').focus(); return; }
-      el.remove(); resolve({ name: n.slice(0, 200) });
+      const k = coActCode(el.querySelector('[data-k]').value);
+      if (!k) { err.textContent = 'Scrivi il codice di attivazione: te lo dà chi ti ha dato l\'app.'; el.querySelector('[data-k]').focus(); return; }
+      el.remove(); resolve({ name: n.slice(0, 200), key: k });
     };
     el.querySelector('[data-join]').onclick = () => {
       const inv = coParseInvite(el.querySelector('[data-c]').value);
@@ -399,7 +411,7 @@ async function coLink(u) {
     if (!found) {
       const ch = await coAskStart(u);
       if (!ch) { SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
-      found = ch.code ? await coAccept(u, ch) : await coCreate(u, ch.name);
+      found = ch.code ? await coAccept(u, ch) : await coCreate(u, ch.name, ch.key);
     }
     // copia di sicurezza dei dati di questo telefono, prima di qualsiasi cambiamento
     SY.backupAt = Date.now();
@@ -602,6 +614,7 @@ function syListen() {
   const fail = e => {
     if (!live()) return;
     SY.err = syErr(e); syStatus('error');
+    if (/permission-denied/.test((e && e.code) || '')) coEnabled(st.cid).then(on => { if (on === false && live()) { SY.err = CO_ERR['co/off']; syStatus('error'); } });
     syUnlisten(); SY.waiting = 1; // niente invii finché non si sono ricevuti di nuovo i dati
     setTimeout(() => { if (live() && !SY.unsubs.length) syListen(); }, 30000);
   };

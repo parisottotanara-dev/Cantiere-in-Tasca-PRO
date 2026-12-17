@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* =====================================================================
    DICHIARAZIONE DI CONFORMITÀ (D.M. 22 gennaio 2008 n. 37, Allegato I)

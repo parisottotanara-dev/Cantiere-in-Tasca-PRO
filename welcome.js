@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* ================= Benvenuto, prova gratuita, blocco a prova finita =================
    Primo avvio: 1) "Che lavoro fai?"  2) "Come vuoi iniziare?": accedi / crea un account,
    oppure prova 14 giorni senza account (i dati restano sul dispositivo e, quando ci si

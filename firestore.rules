@@ -27,15 +27,24 @@ service cloud.firestore {
        companies/{cid}/att/{id}         foto e allegati a pezzi: { d, n, i, by }
 
        Prezzi e dati dei clienti stanno in schede separate (jobs_p, jobs_c, materials_p, bolle_p),
-       così chi non ha il permesso non li può leggere nemmeno "smontando" l'app. */
+       così chi non ha il permesso non li può leggere nemmeno "smontando" l'app.
+
+       abilitate/{cid}                  imprese abilitate a usare l'app: le crea SOLO il proprietario dell'app
+                                        dalla console di Firebase (nessuno le può scrivere dall'app).
+                                        L'id del documento è il "codice di attivazione" che il proprietario dà
+                                        all'impresa: diventa l'id dell'impresa (companies/{cid}).
+                                        Campo facoltativo attiva: false = impresa sospesa (i dati restano). */
 
     function signed() { return request.auth != null; }
+    // l'impresa è stata abilitata dal proprietario dell'app e non è sospesa
+    function abilPath(cid) { return /databases/$(database)/documents/abilitate/$(cid); }
+    function enabled(cid) { return exists(abilPath(cid)) && get(abilPath(cid)).data.get('attiva', true) != false; }
     function company(cid) { return get(/databases/$(database)/documents/companies/$(cid)).data; }
     function isOwner(cid) { return signed() && company(cid).owner == request.auth.uid; }
     function memberPath(cid) { return /databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid); }
     function meData(cid) { return get(memberPath(cid)).data; }
     // persona attiva dell'impresa (il titolare lo è sempre)
-    function active(cid) { return signed() && (isOwner(cid) || (exists(memberPath(cid)) && meData(cid).active == true)); }
+    function active(cid) { return signed() && enabled(cid) && (isOwner(cid) || (exists(memberPath(cid)) && meData(cid).active == true)); }
     // ha almeno il livello n in quel permesso (il titolare ha sempre tutto)
     function ge(cid, area, n) { return isOwner(cid) || meData(cid).lv.get(area, 0) >= n; }
     // la scheda è "sua" (o di tutti), oppure lui vede tutti i lavori
@@ -102,13 +111,13 @@ service cloud.firestore {
 
     match /companies/{cid} {
       allow read: if active(cid);
-      // chiunque abbia un accesso può aprire la sua impresa (ne diventa il titolare)
-      allow create: if signed()
+      // si apre un'impresa solo con un codice di attivazione dato dal proprietario dell'app (chi la apre ne diventa il titolare)
+      allow create: if signed() && enabled(cid)
         && request.resource.data.keys().hasOnly(['name', 'owner', 'created'])
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && request.resource.data.created == request.time;
-      allow update: if isOwner(cid)
+      allow update: if isOwner(cid) && enabled(cid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 200;
       allow delete: if false;
@@ -120,7 +129,7 @@ service cloud.firestore {
         // il titolare aggiunge, cambia i permessi, sospende o toglie le persone (non sé stesso)
         allow update, delete: if isOwner(cid) && uid != request.auth.uid
           && (request.method == 'delete' || validMember(uid));
-        allow create: if signed() && validMember(uid) && (
+        allow create: if signed() && enabled(cid) && validMember(uid) && (
           // il titolare registra sé stesso (anche nello stesso invio che crea l'impresa)
           (uid == request.auth.uid
             && getAfter(/databases/$(database)/documents/companies/$(cid)).data.owner == uid
@@ -158,7 +167,7 @@ service cloud.firestore {
         // si apre solo conoscendo il codice; l'elenco lo vede solo il titolare
         allow get: if signed() && (isOwner(cid) || code.size() >= 20);
         allow list: if isOwner(cid);
-        allow create, update: if isOwner(cid)
+        allow create, update: if isOwner(cid) && enabled(cid)
           && code.matches('^[A-Za-z0-9]{20,64}$')
           && request.resource.data.keys().hasOnly(['mid', 'name', 'role', 'lv', 'exp'])
           && request.resource.data.mid is string && request.resource.data.mid != 'titolare'
@@ -193,6 +202,12 @@ service cloud.firestore {
         allow create, update: if active(cid) && validItem(id) && author() && canWrite(cid, kind);
         allow delete: if false; // si elimina con il segnaposto "del", così sparisce anche dagli altri telefoni
       }
+    }
+
+    // Imprese abilitate: si legge solo conoscendo il codice (per dire "impresa sospesa"); nessuno le scrive dall'app
+    match /abilitate/{cid} {
+      allow get: if signed();
+      allow list, write: if false;
     }
 
     // Per trovare la propria impresa all'accesso

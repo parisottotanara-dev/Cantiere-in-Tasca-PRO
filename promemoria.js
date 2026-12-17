@@ -1,3 +1,4 @@
+/* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* =====================================================================
    PROMEMORIA, RECAP e STATISTICHE
@@ -88,8 +89,8 @@ function icsFold(line) { // righe al massimo di 75 caratteri, come vuole lo stan
 }
 function icsAlarm(trigger, text) { return ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(text), 'TRIGGER:' + trigger, 'END:VALARM']; }
 function jobVevent(j) {
-  const summary = (j.title || 'Lavoro') + (j.client ? ' – ' + j.client : '');
-  const desc = [j.bolla && 'Bolla n. ' + j.bolla, j.client && 'Cliente: ' + j.client, j.phone && 'Tel. ' + j.phone, j.address && 'Indirizzo: ' + j.address, num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
+  const summary = (j.title || 'Lavoro') + (j.client && seeClient() ? ' – ' + j.client : '');
+  const desc = [j.bolla && 'Bolla n. ' + j.bolla, seeClient() && j.client && 'Cliente: ' + j.client, seeClient() && j.phone && 'Tel. ' + j.phone, j.address && 'Indirizzo: ' + j.address, seePrices() && num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
   const L = ['BEGIN:VEVENT', `UID:${j.id}@cantiere-in-tasca`, 'DTSTAMP:' + icsUTC(), 'LAST-MODIFIED:' + icsUTC(), 'SEQUENCE:' + (j.calSeq || 0), 'SUMMARY:' + icsEsc(summary)];
   if (j.time) {
     const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(j.minutes || 0)) * 60000);
@@ -239,7 +240,7 @@ function remindersBanner() {
   return `<div class="remind">
     <div class="remind-h">🔔 Promemoria</div>
     ${rc.map(x => `<div class="remind-it"><button class="link" data-a="openRecap" data-id="${x.kind}:${x.key}">${x.kind === 'week' ? 'Pianificazione settimanale' : 'Pianificazione mensile'} →</button><button class="remind-x" data-a="seenRem" data-id="${x.key}" aria-label="Chiudi">✕</button></div>`).join('')}
-    ${(S.remAll ? r : r.slice(0, 3)).map(x => `<div class="remind-it"><button class="link" data-a="openJob" data-id="${x.j.id}"><b>${esc(x.j.title || 'Lavoro')}</b>${x.j.client ? ' · ' + esc(x.j.client) : ''} — ${when(x)}${x.j.time ? ' (ore ' + esc(x.j.time) + ')' : ''}</button><button class="remind-x" data-a="seenRem" data-id="${esc(x.key)}" aria-label="Chiudi">✕</button></div>`).join('')}
+    ${(S.remAll ? r : r.slice(0, 3)).map(x => `<div class="remind-it"><button class="link" data-a="openJob" data-id="${x.j.id}"><b>${esc(x.j.title || 'Lavoro')}</b>${x.j.client && seeClient() ? ' · ' + esc(x.j.client) : ''} — ${when(x)}${x.j.time ? ' (ore ' + esc(x.j.time) + ')' : ''}</button><button class="remind-x" data-a="seenRem" data-id="${esc(x.key)}" aria-label="Chiudi">✕</button></div>`).join('')}
     ${r.length > 3 ? `<div class="remind-it"><button class="link" data-a="remAll">${S.remAll ? 'Mostra meno' : `e altri ${r.length - 3} promemoria…`}</button><button class="link small" data-a="seenAllRem" style="flex:none;color:var(--muted)">Chiudi tutti</button></div>` : ''}
   </div>${cb}`;
 }
@@ -249,7 +250,7 @@ async function pushDueNotifications() {
   const n = notifS(); let changed = false;
   const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
   const show = (t, b, tag) => { try { reg ? reg.showNotification(t, { body: b, tag, icon: 'icon-192.png' }) : new Notification(t, { body: b, tag }); } catch (e) {} };
-  dueReminders().forEach(x => { if (!n.shown[x.key]) { show(x.j.title || 'Lavoro', `${x.j.client ? x.j.client + ' · ' : ''}${fmtDate(x.j.date)}${x.j.time ? ' ore ' + x.j.time : ''}`, x.key); n.shown[x.key] = 1; changed = true; } });
+  dueReminders().forEach(x => { if (!n.shown[x.key]) { show(x.j.title || 'Lavoro', `${x.j.client && seeClient() ? x.j.client + ' · ' : ''}${fmtDate(x.j.date)}${x.j.time ? ' ore ' + x.j.time : ''}`, x.key); n.shown[x.key] = 1; changed = true; } });
   dueRecaps().forEach(x => { if (!n.shown[x.key]) { show(x.kind === 'week' ? 'Pianificazione settimanale' : 'Pianificazione mensile', 'Apri l\'app per vedere i prossimi impegni', x.key); n.shown[x.key] = 1; changed = true; } });
   if (changed) save();
 }
@@ -292,7 +293,7 @@ function viewRecap(kind) {
 function recapText(kind) {
   const r = recapData(kind);
   return [`Pianificazione ${kind === 'week' ? 'settimanale' : 'mensile'}: ${r.label}`, `Impegni: ${r.jobs.length} · incasso previsto ${eur(r.expected)}`, '',
-    ...r.jobs.map(j => `• ${fmtDate(j.date)}${j.time ? ' ' + j.time : ''} – ${j.title || 'Lavoro'}${j.client ? ' (' + j.client + ')' : ''}${j.address ? ' – ' + j.address : ''}`),
+    ...r.jobs.map(j => `• ${fmtDate(j.date)}${j.time ? ' ' + j.time : ''} – ${j.title || 'Lavoro'}${j.client && seeClient() ? ' (' + j.client + ')' : ''}${j.address ? ' – ' + j.address : ''}`),
     r.unpaid.length ? `\nDa incassare: ${eur(r.unpaidTot)}` : ''].join('\n').replace(/\u00a0/g, ' ');
 }
 
