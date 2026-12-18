@@ -42,6 +42,22 @@ const codes = async () => ((await (await fetch('http://127.0.0.1:9099/emulator/v
   await conferma(Q, email);
   await Q.waitForSelector('.ask [data-new]', { timeout: 30000 });
   ok('dopo la conferma va avanti (crea impresa / invito)', true);
+  // Password dimenticata
+  const R = await phone();
+  await R.click('[data-w=email]');
+  await R.click('.sy-email [data-reset]');
+  ok('password dimenticata senza email: dice di scriverla', /Scrivi qui sopra la tua email/.test(await R.textContent('.sy-email [data-err]')));
+  await R.fill('.sy-email [name=email]', email); await R.click('.sy-email [data-reset]');
+  await R.waitForFunction(() => /nuova password/.test(document.querySelector('.sy-email [data-err]').textContent), null, { timeout: 20000 });
+  ok('password dimenticata: avvisa che è partita l\'email', true);
+  let rc; for (let i = 0; i < 40 && !rc; i++) { const r = await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-pro/oobCodes')).json(); rc = ((r.oobCodes || []).filter(x => x.requestType === 'PASSWORD_RESET' && x.email === email).pop() || {}).oobCode; if (!rc) await wait(250); }
+  ok('email per la nuova password mandata', !!rc);
+  const rr = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=x', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oobCode: rc, newPassword: 'nuova5678' }) });
+  ok('il link dell\'email cambia la password', rr.ok);
+  await R.fill('.sy-email [name=pw]', 'prova1234'); await R.click('.sy-email [data-in]'); await wait(2500);
+  ok('la vecchia password non vale più', /sbagliat/i.test(await R.textContent('.sy-email [data-err]')));
+  await R.fill('.sy-email [name=pw]', 'nuova5678'); await R.click('.sy-email [data-in]');
+  ok('entra con la nuova password', await R.waitForSelector('.ask [data-new]', { timeout: 30000 }).then(() => true, () => false));
   ok('nessun errore JS', errs.length === 0, errs.join(' | '));
   console.log(`\n${res.filter(Boolean).length} OK, ${res.filter(x => !x).length} KO`);
   await b.close();

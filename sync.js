@@ -253,16 +253,16 @@ function syEmailForm() {
       <p class="small muted" style="margin:0 0 12px">La prima volta tocca <b>Crea un nuovo account</b>: ti arriverà un'email per confermare l'indirizzo. Sugli altri dispositivi usa la stessa email e password e tocca <b>Entra</b>.</p>
       <label>Email<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
       <label>Password<input name="pw" type="password" autocomplete="current-password" placeholder="Almeno 8 caratteri, lettere e numeri"></label>
+      <button type="button" class="link small bold" data-reset style="display:block;margin:-6px 0 12px auto">Password dimenticata?</button>
       <div class="small out" data-err style="margin:-4px 0 10px"></div>
       <button type="button" class="btn solid full" data-in>Entra</button>
       <button type="button" class="btn full" data-new style="margin-top:8px">Crea un nuovo account</button>
-      <button type="button" class="link small" data-reset style="display:block;margin:14px auto 0">Ho dimenticato la password</button>
     </form></div>`;
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   const f = el.querySelector('form'), err = el.querySelector('[data-err]');
   const vals = () => ({ email: f.email.value.trim(), pw: f.pw.value });
   const run = async (fn, btn) => {
-    err.textContent = ''; const v = vals();
+    err.textContent = ''; err.className = 'small out'; const v = vals();
     if (!v.email) { err.textContent = 'Scrivi l\'email.'; return; }
     btn.disabled = true;
     try { await syInit(); await fn(v); } catch (e) { err.textContent = syErr(e); } finally { btn.disabled = false; }
@@ -274,10 +274,16 @@ function syEmailForm() {
     if (v.pw.length < 8 || !/[a-z]/i.test(v.pw) || !/\d/.test(v.pw)) throw { code: 'auth/weak-password' };
     return SY.auth.createUserWithEmailAndPassword(v.email, v.pw);
   }, e.currentTarget);
-  el.querySelector('[data-reset]').onclick = e => run(async v => {
-    await SY.auth.sendPasswordResetEmail(v.email);
-    err.textContent = ''; alert(`Ti abbiamo mandato un'email a ${v.email} per scegliere una nuova password. Controlla anche nella posta indesiderata.`);
-  }, e.currentTarget);
+  el.querySelector('[data-reset]').onclick = async e => {
+    const v = vals(), btn = e.currentTarget; err.className = 'small out';
+    if (!v.email) { err.textContent = 'Scrivi qui sopra la tua email, poi tocca di nuovo "Password dimenticata?".'; f.email.focus(); return; }
+    btn.disabled = true; err.textContent = '';
+    try {
+      await syInit(); await SY.auth.sendPasswordResetEmail(v.email);
+      err.className = 'small in';
+      err.textContent = `Se esiste un account con ${v.email}, ti è arrivata un'email con un link per scegliere una nuova password (guarda anche nella posta indesiderata). Dopo averla cambiata torna qui e tocca "Entra".`;
+    } catch (er) { err.textContent = syErr(er); } finally { btn.disabled = false; }
+  };
 }
 
 /* ---------- Conferma dell'email (account creati con email e password) ---------- */
