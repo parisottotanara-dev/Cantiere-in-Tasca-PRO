@@ -1,6 +1,6 @@
 /* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 // Funziona anche offline: prova la rete, se non c'è usa la copia salvata.
-const CACHE = 'citpro-v9';
+const CACHE = 'citpro-v10';
 const CAL = 'citpro-cal'; // file calendario creati dall'app
 const FILES = ['./', './index.html', './style.css', './team.js', './app.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './preventivi.js', './vendor/jspdf.umd.min.js', './promemoria.js', './dacomprare.js', './bolle.js', './fatture.js', './firebase-config.js', './sync.js', './trades.js', './welcome.js', './photos.js', './cantieri.js', './manut.js', './dico.js', './vendor/pdf-lib.min.js', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

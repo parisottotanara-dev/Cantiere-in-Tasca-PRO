@@ -207,6 +207,10 @@ async function syOnUser(u) {
   SY.user = u || null;
   if (!u) { syUnlisten(); if (syncOn()) syStatus('signedout'); else syStatus('off'); return; }
   closeSyEmail();
+  // Account con email: prima di entrare nell'impresa l'indirizzo va confermato con il link arrivato per email.
+  // (I telefoni già collegati prima della v10 continuano a funzionare.)
+  if (syNeedsVerify(u) && !(syncOn() && SY.st.uid === u.uid)) { syVerifySheet(u); return; }
+  closeSyVerify();
   if (syncOn() && SY.st.uid === u.uid && !coPendingInvite()) { syStatus('ok'); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
   if (SY.st && SY.st.uid !== u.uid) { SY.st = null; await sySaveState(true); } // un account diverso da prima
   await coLink(u);
@@ -246,7 +250,7 @@ function syEmailForm() {
   el.innerHTML = `<div class="sheet" role="dialog" aria-label="Accedi con email">
     <div class="sheet-head"><span></span><strong>Accedi con email</strong><button type="button" class="link bold" data-x>Chiudi</button></div>
     <form class="sheet-body">
-      <p class="small muted" style="margin:0 0 12px">La prima volta tocca <b>Crea un nuovo account</b>. Sugli altri dispositivi usa la stessa email e password e tocca <b>Entra</b>.</p>
+      <p class="small muted" style="margin:0 0 12px">La prima volta tocca <b>Crea un nuovo account</b>: ti arriverà un'email per confermare l'indirizzo. Sugli altri dispositivi usa la stessa email e password e tocca <b>Entra</b>.</p>
       <label>Email<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
       <label>Password<input name="pw" type="password" autocomplete="current-password" placeholder="Almeno 8 caratteri, lettere e numeri"></label>
       <div class="small out" data-err style="margin:-4px 0 10px"></div>
@@ -275,6 +279,56 @@ function syEmailForm() {
     err.textContent = ''; alert(`Ti abbiamo mandato un'email a ${v.email} per scegliere una nuova password. Controlla anche nella posta indesiderata.`);
   }, e.currentTarget);
 }
+
+/* ---------- Conferma dell'email (account creati con email e password) ---------- */
+const syNeedsVerify = u => !!u && !u.emailVerified && (u.providerData || []).some(p => p && p.providerId === 'password');
+const closeSyVerify = () => { const el = document.querySelector('.sy-verify'); if (el) { el.remove(); document.body.style.overflow = ''; } };
+SY.verifySent = SY.verifySent || {};
+async function sySendVerify(u, force) {
+  if (!force && SY.verifySent[u.uid]) return true;
+  try { await u.sendEmailVerification(); SY.verifySent[u.uid] = Date.now(); return true; }
+  catch (e) { if (e && e.code === 'auth/too-many-requests') SY.verifySent[u.uid] = SY.verifySent[u.uid] || Date.now(); throw e; }
+}
+/** Controlla con il server se l'email è stata confermata; se sì entra */
+async function syVerifyCheck(quiet) {
+  const u = SY.auth && SY.auth.currentUser; if (!u) return;
+  try { await u.reload(); } catch (e) { if (!quiet) syVerifyMsg(syErr(e), true); return; }
+  const cu = SY.auth.currentUser;
+  if (cu && cu.emailVerified) { try { await cu.getIdToken(true); } catch (e) {} closeSyVerify(); syOnUser(cu); }
+  else if (!quiet) syVerifyMsg('L\'email non risulta ancora confermata. Apri l\'email che ti abbiamo mandato e tocca il link, poi torna qui e riprova.', true);
+}
+function syVerifyMsg(t, bad) { const m = document.querySelector('.sy-verify [data-msg]'); if (m) { m.textContent = t; m.className = 'small ' + (bad ? 'out' : 'in'); } }
+function syVerifySheet(u) {
+  let el = document.querySelector('.sy-verify');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'sheet-wrap sy-verify';
+    el.innerHTML = `<div class="sheet" role="dialog" aria-label="Conferma la tua email">
+      <div class="sheet-head"><span></span><strong>Conferma la tua email</strong><span></span></div>
+      <div class="sheet-body">
+        <p style="margin:0 0 10px">Ti abbiamo mandato un'email a <b data-em></b>.</p>
+        <p class="small muted" style="margin:0 0 10px">Aprila e tocca il link che c'è dentro: serve a dimostrare che l'indirizzo è davvero tuo. Se non la trovi guarda anche nella <b>posta indesiderata (spam)</b>.</p>
+        <p class="small muted" style="margin:0 0 12px">Poi torna qui e tocca <b>Ho confermato</b>.</p>
+        <div data-msg class="small" style="margin:0 0 10px"></div>
+        <button type="button" class="btn solid full" data-ok>Ho confermato</button>
+        <button type="button" class="btn full" data-again style="margin-top:8px">Mandami di nuovo l'email</button>
+        <button type="button" class="link small" data-out style="display:block;margin:14px auto 0">Esci (ho sbagliato email)</button>
+      </div></div>`;
+    document.body.appendChild(el); document.body.style.overflow = 'hidden';
+    const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
+    el.querySelector('[data-ok]').onclick = e => busy(e.currentTarget, () => syVerifyCheck(false));
+    el.querySelector('[data-again]').onclick = e => busy(e.currentTarget, async () => {
+      const cu = SY.auth.currentUser; if (!cu) return;
+      try { await sySendVerify(cu, true); syVerifyMsg('Email mandata di nuovo a ' + (cu.email || '') + '.'); }
+      catch (er) { syVerifyMsg(er && er.code === 'auth/too-many-requests' ? 'Ne abbiamo già mandate diverse: aspetta qualche minuto e controlla anche lo spam.' : syErr(er), true); }
+    });
+    el.querySelector('[data-out]').onclick = () => { closeSyVerify(); try { SY.auth.signOut(); } catch (e) {} };
+  }
+  el.querySelector('[data-em]').textContent = u.email || '';
+  sySendVerify(u).catch(e => { if (!(e && e.code === 'auth/too-many-requests')) syVerifyMsg(syErr(e), true); });
+}
+// Quando si torna nell'app dopo aver toccato il link nell'email, si controlla da soli
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.querySelector('.sy-verify')) syVerifyCheck(true); });
 
 /* ---------- Invito ricevuto con un link ---------- */
 function coPendingInvite() {

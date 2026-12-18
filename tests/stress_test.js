@@ -5,6 +5,7 @@
 // i tempi, e cosa succede quando molti lavorano insieme.
 // Uso: node tests/stress_test.js http://localhost:8805/
 const { chromium, devices } = require('playwright');
+const conferma = require('./conferma_email');
 const URL = process.argv[2] || 'http://localhost:8805/';
 const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : 'KO ', n, c ? (x ? '· ' + x : '') : (x || '')); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -93,7 +94,7 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
     return p;
   };
   const until = async (p, fn, arg, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await p.evaluate(fn, arg).catch(() => false)) return true; await wait(400); } return false; };
-  const login = async (p, email, isNew) => { await p.click('[data-w=email]'); await p.fill('.sy-email [name=email]', email); await p.fill('.sy-email [name=pw]', 'prova1234'); await p.click(isNew ? '.sy-email [data-new]' : '.sy-email [data-in]'); };
+  const login = async (p, email, isNew) => { await p.click('[data-w=email]'); await p.fill('.sy-email [name=email]', email); await p.fill('.sy-email [name=pw]', 'prova1234'); await p.click(isNew ? '.sy-email [data-new]' : '.sy-email [data-in]'); if (isNew) await conferma(p, email); };
 
   // ---------- Titolare: crea l'impresa e carica 2 anni
   const T = await phone('titolare');
@@ -205,7 +206,8 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
 
   // ---------- Operaio: riapre l'app; un lavoro da cui è stato tolto mentre il telefono era spento
   const op1Jobs = await P.op1.evaluate(() => db.jobs.length);
-  const gone = D.jobs.find(j => j.date >= TODAY && j.status === 'programmato' && j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id);
+  const gone = D.jobs.find(j => j.date >= TODAY && j.status === 'programmato' && j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id)
+    || D.jobs.slice().reverse().find(j => j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id); // i dati dipendono dal giorno della prova
   const ctx1 = P.op1.context(); await P.op1.close();
   await T.evaluate(jid => { const j = getJob(jid); j.crew = j.crew.filter(x => x !== 'op1'); save(); syPush(); }, gone.id);
   await until(T, () => !SY.busy && syChanges().length === 0, null, 30000);
@@ -217,7 +219,8 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
   ok('operaio: il lavoro da cui è stato tolto a telefono spento sparisce alla riapertura', await until(o1, jid => !getJob(jid), gone.id, 30000));
   ok('operaio: e tutti gli altri suoi lavori restano', await o1.evaluate(n => db.jobs.length === n - 1, op1Jobs));
   // tolto da un lavoro mentre l'app è aperta
-  const gone2 = D.jobs.find(j => j.date >= TODAY && j.status === 'programmato' && j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id && j.id !== gone.id);
+  const gone2 = D.jobs.find(j => j.date >= TODAY && j.status === 'programmato' && j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id && j.id !== gone.id)
+    || D.jobs.slice().reverse().find(j => j.crew.includes('op1') && j.boss !== 'op1' && j.by !== 'op1' && j.id !== shared.id && j.id !== gone.id);
   await T.evaluate(jid => { const j = getJob(jid); j.crew = j.crew.filter(x => x !== 'op1'); save(); syPush(); }, gone2.id);
   ok('operaio: tolto da un lavoro con l\'app aperta, sparisce subito', await until(o1, jid => !getJob(jid), gone2.id, 30000));
 

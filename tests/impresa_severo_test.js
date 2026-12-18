@@ -3,6 +3,7 @@
 // fare, cosa il database rifiuta, senza rete, modifiche insieme, permessi cambiati, secondo telefono, inviti.
 // Uso: node tests/impresa_severo_test.js http://localhost:8805/
 const { chromium, devices } = require('playwright');
+const conferma = require('./conferma_email');
 const URL = process.argv[2] || 'http://localhost:8805/';
 const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : 'KO ', n, c ? '' : (x || '')); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -27,6 +28,7 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
   const login = async (p, email, isNew) => {
     await p.click('[data-w=email]'); await p.fill('.sy-email [name=email]', email); await p.fill('.sy-email [name=pw]', 'prova1234');
     await p.click(isNew ? '.sy-email [data-new]' : '.sy-email [data-in]');
+    if (isNew) await conferma(p, email);
   };
   const invite = async (T, mid) => {
     await T.evaluate(m => coInvite(m, 'none'), mid);
