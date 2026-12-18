@@ -73,6 +73,16 @@ o la usa senza il tuo permesso non può creare un'impresa sul tuo database, e pu
 (per esempio se non paga) senza cancellarle i dati. Tutto si fa da **console.firebase.google.com** → progetto
 `cantiere-in-tasca-pro` → **Firestore Database → Dati**.
 
+**Il modo comodo: i codici dall'app (versione 12)**
+Una volta sola, dal computer:
+1. **Authentication → Utenti**: trova la riga con l'email con cui entri nell'app e copia il suo **UID utente**.
+2. **Firestore Database → Dati → + Avvia raccolta** → ID raccolta `proprietari` → Avanti → ID documento: incolla
+   l'UID → campo `nome` (string) = il tuo nome → Salva.
+3. **Regole**: incolla il nuovo `firestore.rules` → **Pubblica**.
+Da quel momento nell'app (Riepilogo o Profilo → **Imprese clienti e codici**) crei un codice per ogni cliente,
+glielo mandi su WhatsApp con un link che lo scrive già da solo, e puoi sospendere o riattivare un'impresa.
+Quello che segue (codici dalla console) resta valido come riserva.
+
 **La prima volta (prima di pubblicare le regole nuove!)**
 1. Apri la raccolta **companies**: a sinistra c'è un codice lungo per ogni impresa già aperta (per esempio quella
    dell'amico idraulico). Copialo (tieni premuto o seleziona e copia).

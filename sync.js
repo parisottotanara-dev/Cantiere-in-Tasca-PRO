@@ -34,6 +34,7 @@ const CO_SPLIT = {
 };
 const CO_CREW = new Set(['jobs', 'jobs_c', 'jobs_p', 'materials', 'materials_p', 'todo', 'bolle', 'bolle_p']);
 const CO_INVITE_KEY = 'citpro.invite';
+const CO_ACT_KEY = 'citpro.attiva'; // codice di attivazione arrivato con il link del proprietario dell'app
 const CO_INVITE_H = 24;
 const SY = {
   st: null,        // sul telefono: { uid, email, cid, cname, mid, owner, h: {percorso: impronta}, by: {percorso: autore}, att: {id:1} }
@@ -205,6 +206,7 @@ let syStDone; const syStReady = new Promise(r => { syStDone = r; }); // stato de
 async function syOnUser(u) {
   await syStReady; // l'accesso può arrivare prima che il telefono abbia letto il suo stato: si aspetta
   SY.user = u || null;
+  admCheck(u);
   if (!u) { syUnlisten(); if (syncOn()) syStatus('signedout'); else syStatus('off'); return; }
   closeSyEmail();
   // Account con email: prima di entrare nell'impresa l'indirizzo va confermato con il link arrivato per email.
@@ -355,6 +357,14 @@ function coParseInvite(s) {
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
 })();
 
+const coActSaved = () => { try { return localStorage.getItem(CO_ACT_KEY) || ''; } catch (e) { return ''; } };
+(() => { // link del proprietario dell'app con il codice di attivazione: il codice si scrive da solo in "Crea l'impresa"
+  const m = /[#&?]attiva=([A-Za-z0-9]{20,64})/.exec(location.hash + location.search);
+  if (!m) return;
+  try { localStorage.setItem(CO_ACT_KEY, m[1]); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+})();
+
 /* ---------- Collegamento di questo telefono all'impresa ---------- */
 const CO_ERR = {
   'co/invite-missing': 'Questo invito non è più valido: è già stato usato oppure il titolare l\'ha ritirato. Chiedigliene uno nuovo.',
@@ -400,6 +410,7 @@ async function coCreate(u, name, code) {
   b.set(cref, { name, owner: u.uid, created: firebase.firestore.FieldValue.serverTimestamp() });
   b.set(cref.collection('members').doc(u.uid), { uid: u.uid, mid: BOSS, name: me1.slice(0, 200), email: u.email || '', role: BOSS, lv: {}, active: true, code: '' });
   try { await b.commit(); } catch (e) { if (/permission-denied/.test((e && e.code) || '')) throw { code: 'co/code-bad' }; throw e; }
+  try { localStorage.removeItem(CO_ACT_KEY); } catch (e) {}
   const biz = db.settings.biz || (db.settings.biz = {}); if (!biz.name) biz.name = name;
   return { cid: cref.id, cname: name, mid: BOSS, role: BOSS, name: me1, owner: true };
 }
@@ -413,7 +424,7 @@ function coAskStart(u) {
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
       <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
       <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
-      <label style="text-align:left">Codice di attivazione<input data-k autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>
+      <label style="text-align:left">Codice di attivazione<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>
       <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
       <div class="wel-or" style="margin:16px 0"><span>oppure</span></div>
       <p><b>Lavori in un'impresa?</b> Apri il link che ti ha mandato il titolare, oppure incollalo qui.</p>
@@ -1022,10 +1033,12 @@ function syncBoxInner() {
 }
 function syncCard() {
   if (!syncConfigured()) return '';
+  const adm = SY.appOwner ? `<div class="sec">Proprietario dell'app</div><div class="card"><div class="small muted" style="margin-bottom:8px">Crea i codici di attivazione per le imprese che usano l'app, e sospendile se serve.</div>
+    <button class="btn solid full" data-a="admOpen">🔑 Imprese clienti e codici</button></div>` : '';
   if (!SY.ready && !syncOn()) setTimeout(() => syInit().catch(() => {}), 0); // così "Accedi con Google" apre subito la finestra
   const bk = SY.backupAt && (!syncOn() || SY.st.owner) ? `<div class="card"><div class="small muted">Copia dei dati di questo telefono fatta prima di entrare nell'impresa (${new Date(SY.backupAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}).</div>
     <button class="btn full" data-a="syRestorePre" style="margin-top:8px">Ripristina i dati di prima dell'accesso</button></div>` : '';
-  return `<div class="sec">Account dell'impresa</div><div class="card" id="syncBox">${syncBoxInner()}</div>${bk}`;
+  return `<div class="sec">Account dell'impresa</div><div class="card" id="syncBox">${syncBoxInner()}</div>${bk}${adm}`;
 }
 
 Object.assign(A, {
@@ -1036,6 +1049,7 @@ Object.assign(A, {
   coInviteWa: id => coInvite(id, 'wa'),
   coInviteCopy: id => coInvite(id, 'copy'),
   coUninvite: id => coUninvite(id),
+  admOpen: () => admOpen(),
   syRestorePre: async () => {
     let p = null; try { p = JSON.parse(await idbGet('presync') || 'null'); } catch (e) {}
     if (!p || !p.data) { alert('Copia non trovata.'); return; }
@@ -1046,6 +1060,76 @@ Object.assign(A, {
     db = d; Object.assign(db.settings, keep); save(); render(); toast('Dati ripristinati');
   }
 });
+
+/* ---------- Proprietario dell'app: codici di attivazione per le imprese clienti ----------
+   Chi è in proprietari/{uid} (lo crea il proprietario una volta dalla console) crea qui i codici
+   (abilitate/{codice}) e li manda su WhatsApp; può sospendere e riattivare un'impresa. */
+async function admCheck(u) {
+  const was = !!SY.appOwner;
+  SY.appOwner = false;
+  if (u) try { const d = await SY.fs.doc('proprietari/' + u.uid).get(); SY.appOwner = d.exists && SY.user === u; } catch (e) {}
+  if (was !== SY.appOwner && !document.querySelector('.sheet-wrap, .ask-wrap')) render();
+}
+const admLink = code => location.origin + location.pathname.replace(/index\.html$/, '') + '#attiva=' + code;
+const admText = (x, code) => `Ciao! Ecco il tuo accesso a Cantiere in Tasca PRO${x.nome ? ' per ' + x.nome : ''}.\n1) Apri questo link dal telefono del titolare: ${admLink(code)}\n2) Scegli il mestiere ed entra con Google o con la tua email.\n3) Scrivi il nome dell'impresa e tocca "Crea l'impresa": il codice di attivazione è già scritto (${code}).`;
+async function admOpen() {
+  if (!SY.appOwner) return;
+  const el = document.createElement('div');
+  el.className = 'ask-wrap';
+  el.innerHTML = `<div class="ask adm" role="dialog" aria-label="Imprese clienti" style="text-align:left">
+    <h2 style="text-align:center">🔑 Imprese clienti</h2>
+    <p>Crea un codice per ogni impresa nuova e mandalo al titolare: con quel codice può aprire la sua impresa nell'app.</p>
+    <label>Nome dell'impresa cliente<input data-n placeholder="Es. Idraulica Rossi"></label>
+    <div class="small out" data-err></div>
+    <button type="button" class="btn solid full" data-new>Crea il codice e mandalo su WhatsApp</button>
+    <div class="sec" style="margin-top:14px">Codici creati</div><div data-list class="small muted">Carico…</div>
+    <button type="button" class="btn full" data-x style="margin-top:12px">Chiudi</button></div>`;
+  document.body.appendChild(el);
+  const err = el.querySelector('[data-err]'), list = el.querySelector('[data-list]');
+  let rows = [];
+  const draw = () => {
+    list.className = rows.length ? '' : 'small muted';
+    list.innerHTML = rows.length ? rows.map(r => `<div class="card adm-row" style="padding:10px;margin:6px 0">
+      <div><b>${esc(r.nome || 'Senza nome')}</b> · ${r.attiva === false ? '<span class="out">sospesa</span>' : '<span class="in">attiva</span>'}</div>
+      <div class="small muted" style="word-break:break-all">${esc(r.id)}</div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:nowrap">
+        <button type="button" class="btn" style="flex:1;padding:8px 6px" data-wa="${esc(r.id)}">WhatsApp</button><button type="button" class="btn" style="flex:1;padding:8px 6px" data-cp="${esc(r.id)}">Copia</button>
+        <button type="button" class="btn ${r.attiva === false ? '' : 'danger'}" style="flex:1;padding:8px 6px" data-onoff="${esc(r.id)}">${r.attiva === false ? 'Riattiva' : 'Sospendi'}</button></div></div>`).join('')
+      : 'Ancora nessun codice.';
+  };
+  const load = async () => {
+    try { const q = await coTimeout(SY.fs.collection('abilitate').get()); rows = q.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => ((b.creato && b.creato.toMillis && b.creato.toMillis()) || 0) - ((a.creato && a.creato.toMillis && a.creato.toMillis()) || 0)); draw(); }
+    catch (e) { list.textContent = 'Non riesco a leggere i codici. ' + syErr(e); }
+  };
+  const send = (r, how) => {
+    const t = admText(r, r.id);
+    if (how === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+    else { try { navigator.clipboard.writeText(t); toast('Messaggio copiato: incollalo dove vuoi'); } catch (e) { prompt('Copia questo messaggio:', t); } }
+  };
+  el.querySelector('[data-new]').onclick = async e => {
+    const btn = e.currentTarget, n = el.querySelector('[data-n]').value.trim();
+    if (!n) { err.textContent = 'Scrivi il nome dell\'impresa cliente.'; return; }
+    err.textContent = '';
+    const code = coCode(), r = { id: code, nome: n.slice(0, 200), attiva: true };
+    const w = window.open('https://wa.me/?text=' + encodeURIComponent(admText(r, code)), '_blank');
+    btn.disabled = true;
+    try { await coTimeout(SY.fs.doc('abilitate/' + code).set({ nome: r.nome, attiva: true, creato: firebase.firestore.FieldValue.serverTimestamp() })); el.querySelector('[data-n]').value = ''; rows.unshift(r); draw(); toast('Codice creato ✓'); }
+    catch (x) { if (w) try { w.close(); } catch (y) {} err.textContent = 'Non sono riuscito a creare il codice (il messaggio appena aperto NON funziona). ' + syErr(x); }
+    btn.disabled = false;
+  };
+  list.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.dataset.wa || b.dataset.cp || b.dataset.onoff, r = rows.find(x => x.id === id); if (!r) return;
+    if (b.dataset.wa) return send(r, 'wa');
+    if (b.dataset.cp) return send(r, 'copy');
+    const off = r.attiva !== false;
+    if (off && !(await askConfirm(`Sospendere ${r.nome || 'questa impresa'}?`, 'Tutta la squadra non potrà più usare l\'account dell\'impresa finché non la riattivi. I dati restano.', 'Sospendi', 'Annulla'))) return;
+    try { await coTimeout(SY.fs.doc('abilitate/' + id).set({ attiva: !off }, { merge: true })); r.attiva = !off; draw(); toast(off ? 'Impresa sospesa' : 'Impresa riattivata'); }
+    catch (x) { alert('Non ci sono riuscito. ' + syErr(x)); }
+  };
+  el.querySelector('[data-x]').onclick = () => { el.remove(); if (SY.pendingRender) { SY.pendingRender = false; render(); } };
+  load();
+}
 
 /* ---------- Avvio ---------- */
 window.addEventListener('online', () => { if (syncOn()) { syStatus(SY.status); sySchedule(500); } });

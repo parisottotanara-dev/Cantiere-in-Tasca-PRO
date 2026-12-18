@@ -38,6 +38,19 @@ const LV = {
   await t('nessuno vede l\'elenco delle imprese abilitate', assertFails(getDocs(collection(estraneo, 'abilitate'))));
   await t('chi conosce il codice vede se è abilitata', assertSucceeds(getDoc(doc(estraneo, 'abilitate', C))));
   await t('senza accesso non si legge neanche quello', assertFails(getDoc(doc(anon, 'abilitate', C))));
+  // il proprietario dell'app crea i codici dall'app
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'proprietari', 'uProp'), { nome: 'proprietario' }));
+  const prop = who('uProp', 'prop@x.it');
+  await t('nessuno si fa proprietario da solo', assertFails(setDoc(doc(estraneo, 'proprietari/uX'), { nome: 'x' })));
+  await t('il proprietario si riconosce', assertSucceeds(getDoc(doc(prop, 'proprietari/uProp'))));
+  await t('un altro non legge la scheda del proprietario', assertFails(getDoc(doc(estraneo, 'proprietari/uProp'))));
+  await t('il proprietario crea un codice', assertSucceeds(setDoc(doc(prop, 'abilitate/CodiceDalProprietario123'), { nome: 'Edil Neri', attiva: true, creato: serverTimestamp() })));
+  await t('il proprietario vede l\'elenco dei codici', assertSucceeds(getDocs(collection(prop, 'abilitate'))));
+  await t('il proprietario sospende un\'impresa', assertSucceeds(setDoc(doc(prop, 'abilitate/CodiceDalProprietario123'), { attiva: false }, { merge: true })));
+  await t('niente codici corti (facili da indovinare)', assertFails(setDoc(doc(prop, 'abilitate/corto1'), { nome: 'x' })));
+  await t('niente campi strani nel codice', assertFails(setDoc(doc(prop, 'abilitate/CodiceDalProprietario456'), { nome: 'x', owner: 'uX' })));
+  await t('il proprietario non cancella i codici', assertFails(deleteDoc(doc(prop, 'abilitate/CodiceDalProprietario123'))));
+  await t('un titolare qualsiasi non crea codici', assertFails(setDoc(doc(boss, 'abilitate/CodiceDelTitolare1234567'), { nome: 'x' })));
 
   // ---------- Nascita dell'impresa ----------
   await t('non si apre un\'impresa a nome di un altro', assertFails(setDoc(doc(estraneo, 'companies/zz'), { name: 'A', owner: 'uBoss', created: serverTimestamp() })));

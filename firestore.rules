@@ -33,7 +33,10 @@ service cloud.firestore {
                                         dalla console di Firebase (nessuno le può scrivere dall'app).
                                         L'id del documento è il "codice di attivazione" che il proprietario dà
                                         all'impresa: diventa l'id dell'impresa (companies/{cid}).
-                                        Campo facoltativo attiva: false = impresa sospesa (i dati restano). */
+                                        Campo facoltativo attiva: false = impresa sospesa (i dati restano).
+                                        Li può creare e sospendere anche dall'app chi è in proprietari/{uid}.
+       proprietari/{uid}                il proprietario dell'app (chi vende la PRO): lo crea SOLO lui dalla console,
+                                        una volta. Nell'app vede "Imprese clienti e codici". */
 
     function signed() { return request.auth != null; }
     // l'impresa è stata abilitata dal proprietario dell'app e non è sospesa
@@ -204,10 +207,24 @@ service cloud.firestore {
       }
     }
 
-    // Imprese abilitate: si legge solo conoscendo il codice (per dire "impresa sospesa"); nessuno le scrive dall'app
+    // il proprietario dell'app (chi vende la PRO alle imprese)
+    function appOwner() { return signed() && exists(/databases/$(database)/documents/proprietari/$(request.auth.uid)); }
+    match /proprietari/{uid} {
+      allow get: if signed() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Imprese abilitate: si legge solo conoscendo il codice (per dire "impresa sospesa");
+    // le crea, sospende e riattiva solo il proprietario dell'app
     match /abilitate/{cid} {
       allow get: if signed();
-      allow list, write: if false;
+      allow list: if appOwner();
+      allow create, update: if appOwner()
+        && cid.matches('^[A-Za-z0-9]{20,64}$')
+        && request.resource.data.keys().hasOnly(['nome', 'attiva', 'creato'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 200
+        && (!('attiva' in request.resource.data) || request.resource.data.attiva is bool);
+      allow delete: if false;
     }
 
     // Per trovare la propria impresa all'accesso

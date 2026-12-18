@@ -60,6 +60,52 @@ const abilita = async (k, attiva = true) => {
   await abilita(k, true);
   await T.reload(); await T.waitForTimeout(800);
   ok('riabilitata: torna a funzionare', await until(() => SY.status === 'ok' && SY.waiting === 0, 30000), await T.evaluate(() => SY.status + ' ' + SY.err));
+  // ---- Il proprietario dell'app crea il codice dall'app e lo manda su WhatsApp
+  const P = await ctx.browser().newContext({ ...devices['iPhone 13'] }).then(async c2 => {
+    await c2.addInitScript(() => localStorage.setItem('citpro.emu', '1'));
+    await c2.route(/^https:\/\/wa\.me\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }));
+    const p = await c2.newPage(); p.on('pageerror', e => errs.push('P: ' + e.message)); p.on('dialog', d => d.accept()); return p;
+  });
+  await P.goto(URL); await P.waitForTimeout(800); await P.click('#welcome [data-trade=idraulico]');
+  await P.click('[data-w=email]'); await P.fill('.sy-email [name=email]', `prop.${run}@prova.it`); await P.fill('.sy-email [name=pw]', 'prova1234'); await P.click('.sy-email [data-new]');
+  await conferma(P, `prop.${run}@prova.it`);
+  await P.waitForSelector('.ask [data-new]', { timeout: 40000 });
+  await P.fill('.ask [data-n]', 'Mia impresa'); await P.fill('.ask [data-k]', await (async () => { const kk = 'Prop' + run + 'abcdefghijklmn'; await abilita(kk); return kk; })()); await P.click('.ask [data-new]');
+  await P.waitForFunction(() => syncOn() && SY.waiting === 0, null, { timeout: 30000 });
+  ok('chi non è proprietario non vede "Imprese clienti"', !(await P.evaluate(() => (render(), document.body.innerHTML.includes('admOpen')))));
+  const puid = await P.evaluate(() => SY.user.uid);
+  await fetch(`http://127.0.0.1:8085/v1/projects/demo-pro/databases/(default)/documents/proprietari?documentId=${puid}`, { method: 'POST', headers: H, body: JSON.stringify({ fields: { nome: { stringValue: 'io' } } }) });
+  await P.reload(); await P.waitForTimeout(1500);
+  await P.click('.tab[data-id=riepilogo]');
+  await P.waitForSelector('[data-a=admOpen]', { timeout: 20000 }).catch(() => {});
+  ok('il proprietario vede "Imprese clienti e codici"', await P.locator('[data-a=admOpen]').count() === 1);
+  await P.click('[data-a=admOpen]');
+  await P.fill('.adm [data-n]', 'Edil Neri');
+  const [wa] = await Promise.all([P.context().waitForEvent('page'), P.click('.adm [data-new]')]);
+  await wa.waitForLoadState().catch(() => {}); const waText = decodeURIComponent(wa.url()); await wa.close();
+  const lk = (waText.match(/https?:\/\/\S+#attiva=[A-Za-z0-9]+/) || [''])[0], code = lk.split('#attiva=')[1] || '';
+  ok('WhatsApp con link e codice', /Edil Neri/.test(waText) && code.length >= 20, waText.slice(0, 200));
+  await P.waitForTimeout(1500);
+  ok('il codice compare nell\'elenco come attivo', /Edil Neri[\s\S]*attiva/.test(await P.locator('.adm [data-list]').innerText()));
+  // ---- Il cliente apre il link: il codice è già scritto
+  const c3 = await ctx.browser().newContext({ ...devices['iPhone 13'] }); await c3.addInitScript(() => localStorage.setItem('citpro.emu', '1'));
+  const N = await c3.newPage(); N.on('pageerror', e => errs.push('N: ' + e.message)); N.on('dialog', d => d.accept());
+  await N.goto(lk); await N.waitForTimeout(800);
+  ok('link tolto dall\'indirizzo', !/attiva=/.test(N.url()));
+  await N.click('#welcome [data-trade=idraulico]');
+  await N.click('[data-w=email]'); await N.fill('.sy-email [name=email]', `neri.${run}@prova.it`); await N.fill('.sy-email [name=pw]', 'prova1234'); await N.click('.sy-email [data-new]');
+  await conferma(N, `neri.${run}@prova.it`);
+  await N.waitForSelector('.ask [data-new]', { timeout: 40000 });
+  ok('codice già scritto', await N.inputValue('.ask [data-k]') === code);
+  await N.fill('.ask [data-n]', 'Edil Neri'); await N.click('.ask [data-new]');
+  ok('il cliente apre la sua impresa', await N.waitForFunction(c => syncOn() && SY.st.owner && SY.st.cid === c, code, { timeout: 30000 }).then(() => true, () => false));
+  // ---- Il proprietario la sospende dall'app
+  await P.click('.adm [data-onoff]'); await P.waitForTimeout(300);
+  await P.locator('.ask-wrap').last().locator('button', { hasText: 'Sospendi' }).click().catch(() => {});
+  await P.waitForTimeout(1500);
+  ok('sospesa dall\'app', /Edil Neri[\s\S]*sospesa/.test(await P.locator('.adm [data-list]').innerText()));
+  await N.reload(); await N.waitForTimeout(800);
+  ok('il cliente vede "non è abilitata"', await N.waitForFunction(() => SY.status === 'error' && /non è abilitata/.test(SY.err), null, { timeout: 30000 }).then(() => true, () => false));
   ok('nessun errore della pagina', !errs.length, errs.join(' | '));
   await b.close();
   const n = res.filter(x => !x).length;
