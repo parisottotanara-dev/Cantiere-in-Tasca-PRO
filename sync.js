@@ -404,6 +404,10 @@ async function coAccept(u, inv) {
 }
 /** Crea l'impresa con il codice di attivazione (che ne diventa l'id): chi la crea ne è il titolare */
 async function coCreate(u, name, code) {
+  if (!code && SY.appOwner) { // il proprietario dell'app non ha bisogno del codice: se lo crea da solo
+    code = coCode();
+    await coTimeout(SY.fs.doc('abilitate/' + code).set({ nome: name.slice(0, 200), attiva: true, creato: firebase.firestore.FieldValue.serverTimestamp() }));
+  }
   if (!code || (await coEnabled(code)) === false) throw { code: 'co/code-bad' };
   const cref = SY.fs.collection('companies').doc(code), b = SY.fs.batch();
   const bm = bossMember(), me1 = (bm && bm.name && bm.name !== 'Titolare') ? bm.name : (u.displayName || 'Titolare');
@@ -415,7 +419,9 @@ async function coCreate(u, name, code) {
   return { cid: cref.id, cname: name, mid: BOSS, role: BOSS, name: me1, owner: true };
 }
 /** Dopo l'accesso, se la persona non fa ancora parte di un'impresa */
-function coAskStart(u) {
+async function coAskStart(u) {
+  if (SY.admP) await SY.admP.catch(() => {});
+  const own = !!SY.appOwner;
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'ask-wrap';
@@ -424,21 +430,23 @@ function coAskStart(u) {
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
       <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
       <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
-      <label style="text-align:left">Codice di attivazione<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>
+      ${own ? `<p class="small">🔑 Sei il proprietario dell'app: <b>a te il codice non serve</b>.</p>` : `<label style="text-align:left">Codice di attivazione<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>`}
       <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
       <div class="wel-or" style="margin:16px 0"><span>oppure</span></div>
       <p><b>Lavori in un'impresa?</b> Apri il link che ti ha mandato il titolare, oppure incollalo qui.</p>
       <label style="text-align:left">Link o codice d'invito<input data-c autocapitalize="off" spellcheck="false" placeholder="Incolla qui il link"></label>
       <div class="small out" data-err></div>
       <button type="button" class="btn full" data-join>Entra con l'invito</button>
+      ${own ? `<button type="button" class="btn full" data-adm style="margin-top:8px">🔑 Imprese clienti e codici</button>` : ''}
       <button type="button" class="btn danger full" data-x style="margin-top:8px">Annulla, esci dall'account</button></div>`;
     document.body.appendChild(el);
     const err = el.querySelector('[data-err]');
+    if (own) el.querySelector('[data-adm]').onclick = () => admOpen();
     el.querySelector('[data-new]').onclick = () => {
       const n = el.querySelector('[data-n]').value.trim();
       if (!n) { err.textContent = 'Scrivi il nome dell\'impresa.'; el.querySelector('[data-n]').focus(); return; }
-      const k = coActCode(el.querySelector('[data-k]').value);
-      if (!k) { err.textContent = 'Scrivi il codice di attivazione: te lo dà chi ti ha dato l\'app.'; el.querySelector('[data-k]').focus(); return; }
+      const k = own ? '' : coActCode(el.querySelector('[data-k]').value);
+      if (!k && !own) { err.textContent = 'Scrivi il codice di attivazione: te lo dà chi ti ha dato l\'app.'; el.querySelector('[data-k]').focus(); return; }
       el.remove(); resolve({ name: n.slice(0, 200), key: k });
     };
     el.querySelector('[data-join]').onclick = () => {
@@ -1064,11 +1072,13 @@ Object.assign(A, {
 /* ---------- Proprietario dell'app: codici di attivazione per le imprese clienti ----------
    Chi è in proprietari/{uid} (lo crea il proprietario una volta dalla console) crea qui i codici
    (abilitate/{codice}) e li manda su WhatsApp; può sospendere e riattivare un'impresa. */
-async function admCheck(u) {
-  const was = !!SY.appOwner;
-  SY.appOwner = false;
-  if (u) try { const d = await SY.fs.doc('proprietari/' + u.uid).get(); SY.appOwner = d.exists && SY.user === u; } catch (e) {}
-  if (was !== SY.appOwner && !document.querySelector('.sheet-wrap, .ask-wrap')) render();
+function admCheck(u) {
+  return SY.admP = (async () => {
+    const was = !!SY.appOwner;
+    SY.appOwner = false;
+    if (u) try { const d = await SY.fs.doc('proprietari/' + u.uid).get(); SY.appOwner = d.exists && SY.user === u; } catch (e) {}
+    if (was !== SY.appOwner && !document.querySelector('.sheet-wrap, .ask-wrap')) render();
+  })();
 }
 const admLink = code => location.origin + location.pathname.replace(/index\.html$/, '') + '#attiva=' + code;
 const admText = (x, code) => `Ciao! Ecco il tuo accesso a Cantiere in Tasca PRO${x.nome ? ' per ' + x.nome : ''}.\n1) Apri questo link dal telefono del titolare: ${admLink(code)}\n2) Scegli il mestiere ed entra con Google o con la tua email.\n3) Scrivi il nome dell'impresa e tocca "Crea l'impresa": il codice di attivazione è già scritto (${code}).`;
