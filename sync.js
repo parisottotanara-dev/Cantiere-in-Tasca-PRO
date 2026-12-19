@@ -425,6 +425,7 @@ async function coAskStart(u) {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'ask-wrap';
+    el.dataset.updOk = '1'; // si può ricaricare per aggiornare: dopo il riavvio la finestra ricompare
     const biz = (db.settings.biz && db.settings.biz.name) || '';
     el.innerHTML = `<div class="ask" role="alertdialog" aria-label="La tua impresa" style="max-height:calc(100vh - 48px);overflow-y:auto">
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
