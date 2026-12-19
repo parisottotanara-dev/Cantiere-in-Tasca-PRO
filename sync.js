@@ -370,6 +370,7 @@ const CO_ERR = {
   'co/invite-missing': 'Questo invito non è più valido: è già stato usato oppure il titolare l\'ha ritirato. Chiedigliene uno nuovo.',
   'co/invite-expired': 'Questo invito è scaduto (vale 24 ore). Chiedi al titolare di mandartene uno nuovo.',
   'co/code-bad': 'Il codice di attivazione non è giusto oppure è già stato usato. Controllalo, o chiedilo a chi ti ha dato l\'app.',
+  'co/noindex': 'Non riesco a cercare la tua impresa: nel database manca un\'impostazione (l\'indice "members / uid", vedi la guida dell\'account). Non creare un\'impresa nuova: avvisa chi ti ha dato l\'app.',
   'co/off': 'Questa impresa non è abilitata a usare l\'app (o è sospesa). Chiedi a chi ti ha dato l\'app.'
 };
 const coActCode = s => { const m = /^[A-Za-z0-9_-]{6,64}$/.exec(String(s || '').replace(/\s+/g, '')); return m ? m[0] : ''; };
@@ -397,7 +398,10 @@ async function coFind(u, cid) {
   if (!cid) { const last = await coFindLast(u); if (last) return last; }
   let q;
   try { q = await SY.fs.collectionGroup('members').where('uid', '==', u.uid).get(); }
-  catch (e) { if (/failed-precondition/.test((e && e.code) || '')) return null; throw e; } // indice del database non ancora pronto: si va avanti come primo accesso
+  catch (e) { // manca l'indice members.uid nel database: NON si propone "Crea l'impresa" (ne nascerebbe una nuova vuota)
+    if (/failed-precondition/.test((e && e.code) || '')) { const m = /https:\/\/\S+/.exec((e && e.message) || ''); try { console.warn('Indice mancante: ' + (m ? m[0] : '')); } catch (x) {} throw { code: 'co/noindex' }; }
+    throw e;
+  }
   const all = q.docs.map(d => Object.assign({ cid: d.ref.parent.parent.id }, d.data())).filter(x => x.active !== false);
   const x = all.find(m => m.cid === cid) || all.find(m => m.mid === BOSS) || all[0];
   if (!x) return null;

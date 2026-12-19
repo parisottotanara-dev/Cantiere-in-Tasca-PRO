@@ -105,6 +105,13 @@ Quello che segue (codici dalla console) resta valido come riserva.
 
 L'app funziona sempre anche **senza account** (dati solo sul telefono): il codice serve per l'account dell'impresa.
 
+## 9. Indice per ritrovare l'impresa (obbligatorio)
+Serve perché, entrando da un telefono nuovo, l'app trovi l'impresa di cui fai parte. Senza, l'app avvisa
+"Non riesco a cercare la tua impresa".
+**Firestore Database → Indici → scheda "Campo singolo"** (o "Esenzioni") → **Aggiungi esenzione**:
+- ID raccolta: `members` (tutto minuscolo) · Percorso campo: `uid` (tutto minuscolo)
+- Ambito: **Gruppo di raccolte** · spunta **Crescente** → **Salva**. Diventa pronto in qualche minuto.
+
 ## Se qualcosa non va
 - *"Questo indirizzo dell'app non è autorizzato"* → manca il passo 2.3 (dominio autorizzato).
 - *"Questo tipo di accesso non è attivo"* → manca il passo 2.2.

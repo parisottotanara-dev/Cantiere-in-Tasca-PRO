@@ -64,6 +64,14 @@ const abilita = async () => { const k = 'Usc' + run + Math.random().toString(36)
   // 4) chiude l'app e la riapre senza uscire
   await T.reload(); await T.waitForTimeout(3000);
   ok('app riaperta: ancora 3 lavori', await until(() => syncOn() && db.jobs.length === 3, 20000), await state());
+  // 5) telefono nuovo (nessuna impresa ricordata) e ricerca generale che non funziona: avvisa, niente "Crea l'impresa"
+  const c2 = await b.newContext({ ...devices['iPhone 13'] }); await c2.addInitScript(() => localStorage.setItem('citpro.emu', '1'));
+  const N = await c2.newPage(); N.on('pageerror', e => errs.push('N: ' + e.message)); N.on('dialog', d => { N.last = d.message(); d.accept(); });
+  await N.goto(URL); await N.waitForTimeout(800); await N.click('#welcome [data-trade=idraulico]');
+  await N.evaluate(async () => { await syInit(); SY.fs.collectionGroup = () => ({ where: () => ({ get: () => Promise.reject({ code: 'failed-precondition', message: 'index' }) }) }); });
+  await N.click('[data-w=email]'); await N.fill('.sy-email [name=email]', email); await N.fill('.sy-email [name=pw]', 'prova1234'); await N.click('.sy-email [data-in]');
+  const t0 = Date.now(); while (Date.now() - t0 < 20000 && !N.last) await wait(300);
+  ok('telefono nuovo senza ricerca: avviso chiaro e niente "Crea l\'impresa"', /Non riesco a cercare la tua impresa/.test(N.last || '') && !(await N.locator('.ask [data-new]').count()), N.last);
   ok('nessun errore della pagina', !errs.length, errs.join(' | '));
   await b.close();
   const n = res.filter(x => !x).length; console.log(`\n${res.length - n} OK, ${n} KO`); process.exit(n ? 1 : 0);
