@@ -28,7 +28,10 @@ const team = [
 const squads = CAPI.map((c, i) => OPS.slice(i * 5, i * 5 + 5)); // ogni responsabile ha 5 operai
 const D = { jobs: [], materials: [], todo: [], bolle: [], quotes: [], fatture: [], moves: [] };
 let n = 0; const id = p => p + (++n).toString(36);
-for (let d = new Date(2025, 0, 2); iso(d) <= '2026-12-31'; d.setDate(d.getDate() + 1)) {
+// sempre 2 anni fino a oggi più un mese di lavori in programma (prima finiva al 31/12/2026 e a fine anno mancavano i lavori futuri)
+const FROM = new Date(); FROM.setFullYear(FROM.getFullYear() - 2); FROM.setDate(FROM.getDate() + 30);
+const UNTIL = new Date(); UNTIL.setDate(UNTIL.getDate() + 30);
+for (let d = new Date(FROM); iso(d) <= iso(UNTIL); d.setDate(d.getDate() + 1)) {
   if (d.getDay() === 0 || d.getDay() === 6) continue;
   const day = iso(d), past = day < TODAY;
   CAPI.forEach((capo, ci) => {

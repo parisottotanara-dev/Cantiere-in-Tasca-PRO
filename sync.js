@@ -377,8 +377,24 @@ const coActCode = s => { const m = /^[A-Za-z0-9_-]{6,64}$/.exec(String(s || '').
 async function coEnabled(cid) {
   try { const d = await SY.fs.doc('abilitate/' + cid).get(); return d.exists && d.data().attiva !== false; } catch (e) { return null; }
 }
+/* L'ultima impresa usata su questo telefono da questo account: rientrando la si ritrova leggendo la propria
+   scheda (members/{uid}), anche se la ricerca generale non funziona (per esempio senza l'indice del database). */
+const CO_LAST_KEY = 'citpro.lastco';
+function coRemember(uid, cid) { try { localStorage.setItem(CO_LAST_KEY, JSON.stringify({ uid, cid })); } catch (e) {} }
+async function coFindLast(u) {
+  let x; try { x = JSON.parse(localStorage.getItem(CO_LAST_KEY) || 'null'); } catch (e) {}
+  if (!x || x.uid !== u.uid || !x.cid) return null;
+  try {
+    const d = await SY.fs.doc('companies/' + x.cid + '/members/' + u.uid).get();
+    if (!d.exists || d.data().active === false) return null;
+    const m = d.data(); let cname = '';
+    try { const c = await SY.fs.doc('companies/' + x.cid).get(); cname = c.exists ? c.data().name : ''; } catch (e) {}
+    return { cid: x.cid, cname, mid: m.mid, role: m.role, name: m.name, owner: m.mid === BOSS, existing: true };
+  } catch (e) { return null; }
+}
 /** Cerca l'impresa di cui questa persona fa parte */
 async function coFind(u, cid) {
+  if (!cid) { const last = await coFindLast(u); if (last) return last; }
   let q;
   try { q = await SY.fs.collectionGroup('members').where('uid', '==', u.uid).get(); }
   catch (e) { if (/failed-precondition/.test((e && e.code) || '')) return null; throw e; } // indice del database non ancora pronto: si va avanti come primo accesso
@@ -504,6 +520,7 @@ async function coLink(u) {
     }
     if (clear) await syClearDevice();
     SY.parts.clear(); SY.joined.clear(); SY.invites.clear(); SY.gone = false; SY.base = new Map(); SY.baseLoaded = true;
+    coRemember(u.uid, found.cid);
     SY.st = { uid: u.uid, email: u.email || '', cid: found.cid, cname: found.cname, mid: found.mid, role: found.role, name: found.name, owner: !!found.owner, h: {}, by: {}, att: {} };
     if (found.owner) { const bm = bossMember(); if (bm && (!bm.name || bm.name === 'Titolare') && found.name) bm.name = found.name; }
     setMe(null);
@@ -542,6 +559,8 @@ async function syLogout(silent) {
     ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
     : 'I dati restano al sicuro nell\'account dell\'impresa e vengono tolti da questo telefono. Rientrando li ritrovi.';
   if (!silent && !(await askConfirm('Uscire dall\'account?', msg, n ? 'Esci comunque' : 'Esci dall\'account', 'Annulla'))) return;
+  if (SY.st && SY.st.cid) coRemember(SY.st.uid, SY.st.cid); // per ritrovare subito l'impresa quando rientra
+  SY.off = false;
   syUnlisten(); SY.st = null; SY.parts.clear(); SY.joined.clear(); SY.invites.clear(); await sySaveState(true);
   setMe(null);
   try { if (SY.auth) await SY.auth.signOut(); } catch (e) {}
@@ -694,7 +713,7 @@ function syListen() {
   const fail = e => {
     if (!live()) return;
     SY.err = syErr(e); syStatus('error');
-    if (/permission-denied/.test((e && e.code) || '')) coEnabled(st.cid).then(on => { if (on === false && live()) { SY.err = CO_ERR['co/off']; syStatus('error'); } });
+    if (/permission-denied/.test((e && e.code) || '')) coEnabled(st.cid).then(on => { if (on === false && live()) { SY.err = CO_ERR['co/off']; syStatus('error'); if (!SY.off) { SY.off = true; coRendered(); } } });
     syUnlisten(); SY.waiting = 1; // niente invii finché non si sono ricevuti di nuovo i dati
     setTimeout(() => { if (live() && !SY.unsubs.length) syListen(); }, 30000);
   };
@@ -707,7 +726,7 @@ function syListen() {
     SY.unsubs.push(coCol('invites').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
   }
   // un elenco alla volta: si apre il successivo quando il precedente è arrivato (meno peso sul telefono)
-  const todo = [() => SY.unsubs.push(coDoc('settings/main').onSnapshot(MD, d => { if (!live() || d.metadata.fromCache) return; coSettingsDoc(d); done('settings'); }, e => fail(e)))];
+  const todo = [() => SY.unsubs.push(coDoc('settings/main').onSnapshot(MD, d => { if (!live() || d.metadata.fromCache) return; coSettingsDoc(d); if (SY.off) { SY.off = false; coRendered(); } done('settings'); }, e => fail(e)))];
   for (const sub of subs) todo.push(() => {
     let q = coCol(sub);
     const crewQ = !st.owner && !can('vede') && CO_CREW.has(sub), key = sub + (crewQ ? '#c' : '');
@@ -1070,6 +1089,11 @@ Object.assign(A, {
   }
 });
 
+/** Avviso in cima a ogni pagina: impresa sospesa dal creatore dell'app */
+function offBanner() {
+  if (!SY.off || !syncOn()) return '';
+  return `<div class="hint co-off"><b>⛔ Impresa sospesa dal creatore dell'app</b><br>Per ora non si sincronizza niente: i dati di questo telefono restano, ma gli altri non ricevono le modifiche. Contatta chi ti ha dato l'app.</div>`;
+}
 /* ---------- Proprietario dell'app: codici di attivazione per le imprese clienti ----------
    Chi è in proprietari/{uid} (lo crea il proprietario una volta dalla console) crea qui i codici
    (abilitate/{codice}) e li manda su WhatsApp; può sospendere e riattivare un'impresa. */

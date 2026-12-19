@@ -55,11 +55,13 @@ const abilita = async (k, attiva = true) => {
   await abilita(k, false);
   await T.reload(); await T.waitForTimeout(800);
   ok('sospesa: avviso chiaro', await until(() => SY.status === 'error' && /non è abilitata/.test(SY.err), 30000), await T.evaluate(() => SY.status + ' ' + SY.err));
+  ok('sospesa: avviso in cima alla pagina', await until(() => !!document.querySelector('#main .co-off') && /sospesa dal creatore dell'app/.test(document.querySelector('#main .co-off').innerText), 20000));
   ok('sospesa: i dati restano sul telefono', await T.evaluate(() => !!getJob('jz') && syncOn()));
   // riabilitata
   await abilita(k, true);
   await T.reload(); await T.waitForTimeout(800);
   ok('riabilitata: torna a funzionare', await until(() => SY.status === 'ok' && SY.waiting === 0, 30000), await T.evaluate(() => SY.status + ' ' + SY.err));
+  ok('riabilitata: l\'avviso sparisce', await until(() => !document.querySelector('#main .co-off'), 20000));
   // ---- Il proprietario dell'app crea il codice dall'app e lo manda su WhatsApp
   const P = await ctx.browser().newContext({ ...devices['iPhone 13'] }).then(async c2 => {
     await c2.addInitScript(() => localStorage.setItem('citpro.emu', '1'));

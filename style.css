@@ -386,3 +386,4 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .tier-t{flex:1;font-weight:700;font-size:16px}
 .tier-r{font-size:13px;margin-top:6px;line-height:1.4}
 .tier-path{font-weight:600;margin:2px 0 8px;line-height:1.5}
+.co-off{background:var(--red-soft,#fde8e8);border:1px solid var(--red)} .co-off b{color:var(--red)}

@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -677,7 +677,7 @@ function render() {
   const warn = (saveFailed || !storageWorks())
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   const isMain = !S.page && !S.jobId && !S.quoteId && !S.recap && !S.bollaId && !S.invId && !S.manutId && !S.dicoId;
-  $('#main').innerHTML = warn + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
+  $('#main').innerHTML = warn + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
   $('#fab').hidden = !isMain || S.tab === 'riepilogo' || !fabAllowed();
   if (typeof phHydrate === 'function') phHydrate();
 }
