@@ -216,7 +216,10 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
   ok('TOLTO: reinvitato, rientra come persona nuova e vede di nuovo j1', await until(O, () => syncOn() && SY.st.mid === 'op9' && SY.waiting === 0 && !!getJob('j1'), null, 30000), O.dialogs.slice(-2).join('|'));
 
   // ======== Uscita e rientro
-  await O.evaluate(() => syLogout(true)); await O.waitForTimeout(800);
+  // l'operaio esce dal suo account con il pulsante (non serve il permesso del titolare)
+  await O.click('.tab[data-id=riepilogo]'); await O.waitForTimeout(300);
+  await O.click('[data-a=syLogout]'); await O.waitForTimeout(400);
+  await O.locator('.ask-wrap').last().locator('button', { hasText: 'Esci' }).first().click(); await O.waitForTimeout(1200);
   ok('ESCI: uscendo i dati dell\'impresa spariscono dal telefono', await O.evaluate(() => !syncOn() && db.jobs.length === 0));
 
   ok('nessun errore JS', !errs.length, errs.join(' | '));

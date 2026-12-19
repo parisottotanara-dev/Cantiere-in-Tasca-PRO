@@ -106,7 +106,7 @@ const ACT_PERM = (() => {
   set('openDico shareDico downloadDico', ['dico', 1]);
   set('dicoNew dicoFromJob dicoFromBolla dicoEdit dicoDraw dicoSchemaOpen dicoProgDel dicoDep dicoReplace', ['dico', 2]);
   set('dicoSignTech dicoSignDich dicoIssue dicoDel', ['dico', 3]);
-  set('bizForm dicoBizForm exportJson importJson wipe tradePick syGoogle syEmail syLogout syNow syRestorePre teamOpen memberNew roleNew', BOSS);
+  set('bizForm dicoBizForm exportJson importJson wipe tradePick syRestorePre teamOpen memberNew roleNew', BOSS); // entrare, uscire e sincronizzare: sempre permesso a tutti
   return m;
 })();
 const LAV_MODE_PERM = { preventivi: 'preventivi', bolle: 'bolle', manut: 'manut', dico: 'dico' };
