@@ -13,7 +13,8 @@ jobs:
       - id: chk
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: if [ -n "$SA" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Manca il segreto FIREBASE_SERVICE_ACCOUNT: pubblicazione su Firebase saltata."; fi
+        run: |
+          if [ -n "$SA" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Manca il segreto FIREBASE_SERVICE_ACCOUNT, pubblicazione su Firebase saltata."; fi
       - if: steps.chk.outputs.ok == '1'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
