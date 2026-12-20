@@ -236,6 +236,13 @@ function syLoginError(e) {
 async function syGoogle() {
   if (!SY.auth) { try { await syInit(); } catch (e) { alert(SY_ERR['auth/network-request-failed']); return; } }
   const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+  // Dall'icona sulla schermata Home la finestra di Google non riesce a ridare il risultato all'app (si tornava
+  // alla pagina iniziale senza essere entrati): se la pagina di accesso sta sullo stesso indirizzo dell'app
+  // (cantiere-in-tasca-pro.web.app) si va a Google e si torna nella stessa pagina.
+  if (isStandalone() && window.FB_CONFIG.authDomain === location.hostname) {
+    try { await SY.auth.signInWithRedirect(p); } catch (e) { syLoginError(e); }
+    return;
+  }
   try { await SY.auth.signInWithPopup(p); }
   catch (e) {
     // Alcuni iPhone non aprono la finestra di Google dall'app sulla schermata Home: si prova con il reindirizzamento

@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
