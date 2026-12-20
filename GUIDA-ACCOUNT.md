@@ -112,6 +112,26 @@ Serve perché, entrando da un telefono nuovo, l'app trovi l'impresa di cui fai p
 - ID raccolta: `members` (tutto minuscolo) · Percorso campo: `uid` (tutto minuscolo)
 - Ambito: **Gruppo di raccolte** · spunta **Crescente** → **Salva**. Diventa pronto in qualche minuto.
 
+## 10. App su Firebase Hosting (accesso con Google dall'icona dell'iPhone)
+Sull'iPhone, dall'icona sulla schermata Home, l'accesso con Google funziona solo se l'app e la pagina di accesso
+stanno sullo stesso indirizzo. Per questo l'app viene pubblicata anche su **https://cantiere-in-tasca-pro.web.app**
+(gratis), in automatico a ogni aggiornamento. Da fare **una volta sola, dal computer**:
+1. **console.firebase.google.com** → progetto → menu a sinistra **Hosting** → **Inizia** → tocca Avanti fino alla fine
+   (i comandi che mostra NON servono) → **Continua alla console**.
+2. **console.cloud.google.com/iam-admin/serviceaccounts?project=cantiere-in-tasca-pro** → **+ Crea account di servizio**
+   → nome `pubblica-app` → **Crea e continua** → Ruolo: **Amministratore Firebase Hosting** → **Continua** → **Fine**.
+   Poi tocca l'account appena creato → scheda **Chiavi** → **Aggiungi chiave → Crea nuova chiave → JSON → Crea**:
+   si scarica un file. **È una chiave segreta: non mandarla a nessuno, nemmeno in chat.**
+3. **github.com/parisottotanara-dev/Cantiere-in-Tasca-PRO/settings/secrets/actions/new** → Name: `FIREBASE_SERVICE_ACCOUNT`
+   → Secret: apri il file scaricato con Blocco note (o TextEdit), copia **tutto** e incollalo → **Add secret**.
+   Poi cancella il file dal computer.
+4. **console.cloud.google.com/apis/credentials?project=cantiere-in-tasca-pro** → sotto "ID client OAuth 2.0" apri
+   **Web client (auto created by Google Service)** → in **Origini JavaScript autorizzate** aggiungi
+   `https://cantiere-in-tasca-pro.web.app` → in **URI di reindirizzamento autorizzati** aggiungi
+   `https://cantiere-in-tasca-pro.web.app/__/auth/handler` → **Salva**.
+5. Nella stessa pagina apri **Browser key (auto created by Firebase)** → Siti web → aggiungi
+   `https://cantiere-in-tasca-pro.web.app/*` → **Salva**.
+
 ## Se qualcosa non va
 - *"Questo indirizzo dell'app non è autorizzato"* → manca il passo 2.3 (dominio autorizzato).
 - *"Questo tipo di accesso non è attivo"* → manca il passo 2.2.

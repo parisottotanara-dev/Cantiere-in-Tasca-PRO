@@ -1,0 +1,23 @@
+# Pubblica l'app anche su Firebase Hosting (https://cantiere-in-tasca-pro.web.app) a ogni aggiornamento di main.
+# Serve il segreto FIREBASE_SERVICE_ACCOUNT nel repository (vedi GUIDA-ACCOUNT.md, passo 10): finché manca, salta.
+name: Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: chk
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: if [ -n "$SA" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Manca il segreto FIREBASE_SERVICE_ACCOUNT: pubblicazione su Firebase saltata."; fi
+      - if: steps.chk.outputs.ok == '1'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: cantiere-in-tasca-pro
+          channelId: live

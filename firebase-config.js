@@ -14,6 +14,9 @@ window.FB_CONFIG = {
   messagingSenderId: '941625720522',
   appId: '1:941625720522:web:04a1177c294b3aa663be33'
 };
+/* Sull'indirizzo di Firebase (…web.app / …firebaseapp.com) la pagina di accesso con Google sta sullo stesso
+   indirizzo dell'app: così funziona anche dall'icona sulla schermata Home dell'iPhone (che tiene separati i siti). */
+if (/^cantiere-in-tasca-pro\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) window.FB_CONFIG.authDomain = location.hostname;
 /* Solo per le prove sul computer (indirizzo localhost): simulatore di Firebase al posto del servizio vero. */
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('citpro.emu')) {
   window.FB_CONFIG = { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-pro' };

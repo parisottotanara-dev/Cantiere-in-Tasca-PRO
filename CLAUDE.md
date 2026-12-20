@@ -5,6 +5,7 @@
 - App web (PWA) per **imprese edili con più persone**: titolare, amministrazione, responsabili di cantiere, operai.
 - È nata come copia di **Cantiere in Tasca v10** (app per artigiani singoli, repo `parisottotanara-dev/Cantiere-in-tasca`, che ha una sua chat a parte: **non toccarla da qui**). Grafica e struttura devono restare identiche a quella.
 - Online: https://parisottotanara-dev.github.io/Cantiere-in-Tasca-PRO/ (GitHub Pages dal branch `main`, cartella root, nessun workflow).
+- **Dal 20/12 (v19) anche su Firebase Hosting**: https://cantiere-in-tasca-pro.web.app, pubblicato dal workflow `.github/workflows/firebase-hosting.yml` (segreto `FIREBASE_SERVICE_ACCOUNT`, GUIDA-ACCOUNT.md passo 10; senza segreto il workflow salta). Motivo: sull'iPhone dall'icona l'accesso con Google falliva ("missing initial state") perché app (github.io) e pagina di accesso (firebaseapp.com) erano su indirizzi diversi; su web.app `firebase-config.js` usa authDomain = indirizzo dell'app. `sw.js` non tocca `/__/`. Il controllo della pubblicazione con `actions/runs?per_page=1` ora può mostrare anche questo workflow: guarda il nome. Quando web.app funziona: il vecchio indirizzo github.io va fatto rimandare al nuovo (attenzione ai dati solo-sul-telefono, che restano legati al vecchio indirizzo).
 
 ## Come lavorare
 - **Ogni aggiornamento**: aumenta insieme `version.txt`, `APP_VERSION` in `app.js` e `CACHE` in `sw.js` (`citpro-vN`). Vedi AGGIORNARE.md.
