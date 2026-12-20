@@ -111,7 +111,7 @@ function signupChoice() {
   });
 }
 /* Azioni che si possono fare anche a prova finita: guardare, cercare, condividere, salvare copie, entrare nell'account */
-const READ_OK = /^(tab|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
+const READ_OK = /^(tab|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
 /** Chiamata dal gestore dei tocchi: true = azione bloccata */
 function lockGuard(action) {
   if (!isLocked() || READ_OK.test(action)) return false;

@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -56,6 +56,11 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const today = () => iso(new Date());
 const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtDate = (s, o = { weekday: 'short', day: 'numeric', month: 'short' }) => s ? parseISO(s).toLocaleDateString('it-IT', o) : '';
+/* Che dispositivo è: iPhone/iPad (anche iPad che si presenta come Mac), Android, o computer */
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(navigator.userAgent);
+const isStandalone = () => navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const CAL_NAME = isIOS ? 'Calendario dell\'iPhone' : 'Calendario';
 const fmtDateLong = s => fmtDate(s, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 function fmtMin(m) {
   m = Math.round(m || 0);
@@ -346,9 +351,12 @@ function viewAgenda() {
   const dayJobs = myJobs().filter(j => jobOnDay(j, S.day)).sort(byDateTime);
   const dayRates = rd.filter(x => x.r.due === S.day);
   const upcoming = myJobs().filter(j => j.status === 'programmato' && j.date >= t && !jobOnDay(j, S.day)).sort(byDateTime).slice(0, 6);
-  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
-  const installHint = isIOS && !navigator.standalone && !db.settings.hideInstall
-    ? `<div class="hint"><b>Installa l'app:</b> in Safari tocca <b>Condividi</b> (il quadrato con la freccia) e poi <b>"Aggiungi alla schermata Home"</b>. <button class="link small" data-a="hideInstall" style="font-size:14px">Ok, nascondi</button></div>` : '';
+  const hideBtn = '<button class="link small" data-a="hideInstall" style="font-size:14px">Ok, nascondi</button>';
+  const installHint = isStandalone() || db.settings.hideInstall ? ''
+    : isIOS ? `<div class="hint"><b>Installa l'app:</b> in Safari tocca <b>Condividi</b> (il quadrato con la freccia) e poi <b>"Aggiungi alla schermata Home"</b>. ${hideBtn}</div>`
+    : installEv ? `<div class="hint"><b>Installa l'app</b> ${isAndroid ? 'sul telefono: avrai l\'icona sulla schermata Home' : 'sul computer: si apre in una finestra sua, come un programma'}.
+        <button class="btn solid full" data-a="installApp" style="margin:8px 0 4px">${ICON.download} Installa</button>${hideBtn}</div>`
+    : isAndroid ? `<div class="hint"><b>Installa l'app:</b> in Chrome tocca il menu <b>⋮</b> in alto a destra e poi <b>"Installa app"</b> (o "Aggiungi a schermata Home"). ${hideBtn}</div>` : '';
   // App vuota (appena installata o reinstallata): proposta di ripristino del backup
   const isEmpty = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;
   // Promemoria backup: se è passata più di una settimana
@@ -1121,6 +1129,12 @@ const A = {
     save(); render(); toast('Lavoro eliminato');
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
+  installApp: async () => {
+    const ev = installEv; if (!ev) return;
+    installEv = null;
+    try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') toast('App installata'); } catch (e) {}
+    render();
+  },
   exportJson: async () => {
     const att = {};
     for (const id of allAttIds()) { try { const d = await idbGet('att:' + id); if (d) att[id] = d; } catch (e) {} }
@@ -1291,6 +1305,48 @@ setInterval(() => refreshIfNeeded(false), 60000);
    il gesto con due dita. Con lo zoom le barre fisse (quella in basso) finivano a metà schermo. */
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+/* Installazione su Android e computer (Chrome, Edge): il browser avvisa quando l'app si può installare */
+let installEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (S.tab === 'agenda' && !document.querySelector('.sheet-wrap, .ask-wrap')) render(); });
+window.addEventListener('appinstalled', () => { installEv = null; });
+
+/* ===== Tasto "Indietro" (Android, browser del computer) =====
+   Chiude la finestra aperta, poi torna alla pagina precedente, poi all'Agenda.
+   Solo alla fine l'app si chiude (con un avviso "premi ancora"). */
+function closeTopLayer() {
+  const layers = [...document.querySelectorAll('.ask-wrap, .sheet-wrap, .sig-wrap, .dc-pad, .ph-view')];
+  const el = layers[layers.length - 1]; if (!el) return false;
+  const btn = el.querySelector('[data-no], [data-k=""], [data-r=""], [data-x], [data-p="x"], [data-v="x"]');
+  if (btn) btn.click(); else el.click(); // tocco fuori dalla finestra
+  return true;
+}
+function backStep() {
+  if (document.getElementById('welcome')) return false;
+  if (closeTopLayer()) return true;
+  const b = document.getElementById('back');
+  if (b && !b.hidden) { A.back(); return true; }
+  if (S.tab !== 'agenda') { A.tab('agenda'); return true; }
+  return false;
+}
+let backArmed = false;
+// una "pagina finta" nella cronologia, aggiunta dopo un tocco (Chrome ignora quelle aggiunte senza tocco)
+function armBack() {
+  if (backArmed) return;
+  backArmed = true;
+  try { history.pushState({ citBack: 1 }, ''); } catch (e) {}
+}
+document.addEventListener('click', armBack, true);
+document.addEventListener('keydown', armBack, true);
+window.addEventListener('popstate', () => {
+  backArmed = false;
+  if (backStep()) armBack();
+  else toast(isAndroid ? 'Premi ancora Indietro per uscire' : 'Premi ancora Indietro per uscire dall\'app');
+});
+// Computer: Esc chiude la finestra aperta
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (closeTopLayer()) e.preventDefault();
+});
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 /* Aggiornamento automatico: se l'app viene ripresa dal multitasking l'iPhone non la ricarica,
    quindi controlla se online c'è una versione nuova e, se c'è, si ricarica da sola (i dati restano). */

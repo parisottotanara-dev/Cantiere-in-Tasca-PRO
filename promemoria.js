@@ -52,7 +52,7 @@ function remField(j) {
       <label style="margin:0">Quanto prima<input id="remN" inputmode="numeric" placeholder="Es. 3"></label>
       <label style="margin:0"><select id="remU"><option value="1440">giorni</option><option value="60">ore</option><option value="1">minuti</option><option value="10080">settimane</option></select></label>
       <button type="button" class="btn" id="remAdd" style="flex:0 0 auto;min-height:46px">Aggiungi</button></div>
-    <p class="muted small" style="margin:8px 0 12px">Quando tocchi "Fine" l'app ti propone di metterlo nel <b>Calendario dell'iPhone</b>, che ti avviserà anche ad app chiusa.</p>`;
+    <p class="muted small" style="margin:8px 0 12px">Quando tocchi "Fine" l'app ti propone di metterlo nel <b>${CAL_NAME}</b>, che ti avviserà anche ad app chiusa.</p>`;
 }
 function readRems(d) { return Object.keys(d).filter(k => /^rem_\d+$/.test(k) && d[k]).map(k => +k.slice(4)).sort((a, b) => a - b); }
 function initRemField(f, j) {
@@ -138,7 +138,7 @@ const in14 = () => { const d = new Date(); d.setDate(d.getDate() + 14); return i
 const calPending = () => { const lim = in14(); return myJobs().filter(j => j.status === 'programmato' && j.date >= today() && j.date <= lim && jobRems(j).length && calState(j) !== 'ok').sort(byDateTime); };
 function calLabel(j) {
   const st = calState(j);
-  return st === 'ok' ? '<span class="in">✓ Nel Calendario dell\'iPhone: gli avvisi arriveranno</span>'
+  return st === 'ok' ? `<span class="in">✓ Nel ${CAL_NAME}: gli avvisi arriveranno</span>`
     : st === 'changed' ? '<span class="out">⚠ Modificato: aggiornalo nel Calendario</span>'
     : '<span class="out">⚠ Non ancora nel Calendario: gli avvisi non arriveranno</span>';
 }
@@ -179,6 +179,7 @@ async function openIcs(ics, name, onDone) {
 }
 /** Aggiunge (o aggiorna) uno o più lavori nel Calendario */
 function addJobsToCal(list) {
+  if (!isIOS) return calOtherDevice(list.map(j => ({ title: j.title || 'Lavoro', when: fmtDate(j.date) + (j.time ? ' ore ' + j.time : ''), url: gcalJobUrl(j), ics: jobVevent(j), done: () => { j.calSig = calSig(j); } })), list.length === 1 ? (list[0].title || 'lavoro') : 'impegni');
   list.forEach(j => { if (j.calSig) j.calSeq = (j.calSeq || 0) + 1; });
   const name = list.length === 1 ? (list[0].title || 'lavoro') : 'impegni';
   openIcs(icsWrap(list.flatMap(jobVevent)), name, () => list.forEach(j => { j.calSig = calSig(j); }));
@@ -192,7 +193,7 @@ function offerCal(j) {
     const el = document.createElement('div'); el.className = 'ask-wrap';
     el.innerHTML = `<div class="ask"><div class="ask-icon" style="background:var(--accent-soft);color:var(--accent)">🔔</div>
       <h2>${upd ? 'Aggiornare il Calendario?' : 'Vuoi gli avvisi?'}</h2>
-      <p>${upd ? 'Hai cambiato questo impegno: aggiornalo nel Calendario dell\'iPhone per ricevere gli avvisi giusti.' : 'Aggiungi l\'impegno al Calendario dell\'iPhone: ti avviserà'} (${esc(jobRems(j).map(remLc).join(', '))}), anche ad app chiusa.</p>
+      <p>${upd ? `Hai cambiato questo impegno: aggiornalo nel ${CAL_NAME} per ricevere gli avvisi giusti.` : `Aggiungi l'impegno al ${CAL_NAME}: ti avviserà`}${isIOS ? ` (${esc(jobRems(j).map(remLc).join(', '))})` : ''}, anche ad app chiusa.</p>
       <button class="btn solid full" data-ok>${ICON.calendar} ${upd ? 'Aggiorna nel Calendario' : 'Aggiungi al Calendario'}</button>
       <button class="btn full" data-no>Più tardi</button></div>`;
     document.body.appendChild(el);
@@ -200,10 +201,72 @@ function offerCal(j) {
     el.querySelector('[data-no]').onclick = () => el.remove();
   }, 350);
 }
+/* ---------- Android e computer: Google Calendar (o file per Outlook e altri calendari) ----------
+   Il calendario di Google sul telefono Android non apre i file .ics: si usa il suo link "aggiungi evento".
+   Gli avvisi sono quelli predefiniti del calendario (il link non può impostarli). */
+const gcalDT = d => icsDT(d);
+const gcalD = s => s.replace(/-/g, '');
+function gcalLink(p) {
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: p.text, dates: p.dates });
+  if (p.details) q.set('details', p.details);
+  if (p.location) q.set('location', p.location);
+  if (p.recur) q.set('recur', p.recur);
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+function gcalJobUrl(j) {
+  const text = (j.title || 'Lavoro') + (j.client ? ' – ' + j.client : '');
+  const details = [j.bolla && 'Bolla n. ' + j.bolla, j.client && 'Cliente: ' + j.client, j.phone && 'Tel. ' + j.phone, num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
+  let dates;
+  if (j.time) { const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(j.minutes || 0)) * 60000); dates = gcalDT(s) + '/' + gcalDT(e); }
+  else { const last = isMulti(j) ? j.end : j.date, nx = parseISO(last); nx.setDate(nx.getDate() + 1); dates = gcalD(j.date) + '/' + gcalD(iso(nx)); }
+  return gcalLink({ text, dates, details, location: j.address || '' });
+}
+function gcalRecaps() {
+  const n = notifS(), out = [], now = new Date();
+  if (n.weekRecap) {
+    const [h, mi] = n.weekTime.split(':').map(Number), s = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((n.weekDay - now.getDay() + 7) % 7), h, mi);
+    out.push({ title: 'Pianificazione settimanale', when: 'ogni ' + WEEKDAYS[n.weekDay].toLowerCase() + ' alle ' + n.weekTime,
+      url: gcalLink({ text: 'Pianificazione settimanale', dates: gcalDT(s) + '/' + gcalDT(new Date(s.getTime() + 15 * 60000)), recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][n.weekDay], details: 'Apri Cantiere in Tasca → Riepilogo → Pianificazione per vedere gli impegni della prossima settimana.' }),
+      ics: [], done: () => {} });
+  }
+  if (n.monthRecap) {
+    const [h, mi] = n.monthTime.split(':').map(Number), s = new Date(now.getFullYear(), now.getMonth() + 1, 0, h, mi);
+    out.push({ title: 'Pianificazione mensile', when: 'l\'ultimo giorno del mese alle ' + n.monthTime,
+      url: gcalLink({ text: 'Pianificazione mensile', dates: gcalDT(s) + '/' + gcalDT(new Date(s.getTime() + 15 * 60000)), recur: 'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1', details: 'Apri Cantiere in Tasca → Riepilogo → Pianificazione per vedere gli impegni del prossimo mese.' }),
+      ics: [], done: () => {} });
+  }
+  out.forEach(x => { const d = x.done; x.done = () => { d(); notifS().recapCal = 1; }; });
+  out.icsAll = recapVevents();
+  return out;
+}
+/** Elenco degli impegni da aggiungere: un tasto per ognuno (apre Google Calendar), più il file per gli altri calendari */
+function calOtherDevice(items, name) {
+  if (!items.length) return;
+  const el = document.createElement('div'); el.className = 'ask-wrap';
+  el.innerHTML = `<div class="ask" role="dialog" aria-label="Calendario"><div class="ask-icon" style="background:var(--accent-soft);color:var(--accent)">📅</div>
+    <h2>Aggiungi al calendario</h2>
+    <p>Tocca ${items.length === 1 ? 'il tasto' : 'ogni impegno'}: si apre <b>Google Calendar</b>, poi tocca <b>Salva</b> e torna qui. Gli avvisi saranno quelli impostati in Google Calendar.</p>
+    ${items.map((x, i) => `<a class="btn ${items.length === 1 ? 'solid ' : ''}full" style="margin-top:8px;flex-direction:column;gap:0" href="${esc(x.url)}" target="_blank" rel="noopener" data-gc="${i}"><span>${ICON.calendar} ${esc(x.title)}</span><small class="muted" style="font-weight:500">${esc(x.when)}</small></a>`).join('')}
+    <button type="button" class="btn full" data-file style="margin-top:14px">Usi un altro calendario (Outlook, Samsung…)? Scarica il file</button>
+    <button type="button" class="btn full" data-no style="margin-top:8px;background:var(--line);color:var(--text)">Fine</button></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => {
+    const a = e.target.closest('[data-gc]');
+    if (a) { items[+a.dataset.gc].done(); save(); a.classList.remove('solid'); a.querySelector('span').innerHTML = '✓ ' + esc(items[+a.dataset.gc].title); return; }
+    if (e.target.closest('[data-file]')) {
+      const ics = icsWrap(items.icsAll || items.flatMap(x => x.ics));
+      downloadBlob(new Blob([ics], { type: 'text/calendar' }), name.replace(/[^\w-]+/g, '-').slice(0, 40) + '.ics');
+      items.forEach(x => x.done()); save();
+      toast('File scaricato: aprilo per aggiungerlo al calendario');
+      return;
+    }
+    if (e.target.closest('[data-no]') || e.target === el) { el.remove(); render(); }
+  });
+}
 /** Riquadro in Agenda: impegni che non riceveranno avvisi */
 function calBanner() {
   const p = calPending(); if (!p.length) return '';
-  return `<div class="hint" style="background:var(--accent-soft)"><b>🔔 ${p.length === 1 ? '1 impegno non è' : p.length + ' impegni non sono'} ancora nel Calendario</b> dell'iPhone (prossime 2 settimane), quindi non riceverai gli avvisi${p.length <= 3 ? ': ' + p.map(j => esc(j.title || 'Lavoro')).join(', ') : ''}.
+  return `<div class="hint" style="background:var(--accent-soft)"><b>🔔 ${p.length === 1 ? '1 impegno non è' : p.length + ' impegni non sono'} ancora nel Calendario</b>${isIOS ? " dell'iPhone" : ''} (prossime 2 settimane), quindi non riceverai gli avvisi${p.length <= 3 ? ': ' + p.map(j => esc(j.title || 'Lavoro')).join(', ') : ''}.
     <button class="btn solid full" data-a="calPendingAdd">${ICON.calendar} ${p.length === 1 ? 'Aggiungilo' : 'Aggiungili tutti'} al Calendario</button></div>`;
 }
 
@@ -364,7 +427,7 @@ function notifForm() {
     <label class="check"><input type="checkbox" name="monthRecap" ${n.monthRecap ? 'checked' : ''}> Pianificazione mensile (l'ultimo giorno del mese)</label><div style="height:8px"></div>
     <label>Ora<input type="time" name="monthTime" value="${esc(n.monthTime)}"></label>
     <div class="sec" style="margin:18px 0 8px">Avvisi anche ad app chiusa</div>
-    <p class="small" style="margin-top:0">Gli avvisi li manda il <b>Calendario dell'iPhone</b>: arrivano anche ad app chiusa, ma solo per gli impegni aggiunti al Calendario. Quando crei o cambi un lavoro l'app te lo propone subito.</p>
+    <p class="small" style="margin-top:0">Gli avvisi li manda il <b>${CAL_NAME}</b>${isIOS ? '' : ' (per esempio Google Calendar)'}: arrivano anche ad app chiusa, ma solo per gli impegni aggiunti al Calendario.${isIOS ? '' : ' Gli avvisi sono quelli impostati nel tuo calendario.'} Quando crei o cambi un lavoro l'app te lo propone subito.</p>
     <button type="button" class="btn solid full" id="calAll">${ICON.calendar} Aggiungi i prossimi impegni al Calendario</button>
     <button type="button" class="btn full" id="calRecap">${ICON.calendar} Aggiungi gli avvisi della pianificazione al Calendario</button>`;
   return openSheet('Promemoria e pianificazione', body, {
@@ -381,6 +444,7 @@ function notifForm() {
       };
       f.querySelector('#calRecap').onclick = () => {
         const ev = recapVevents(); if (!ev.length) { toast('Attiva almeno una pianificazione'); return; }
+        if (!isIOS) { calOtherDevice(gcalRecaps(), 'pianificazione'); return; }
         openIcs(icsWrap(ev), 'pianificazione', () => { notifS().recapCal = 1; });
       };
     }
