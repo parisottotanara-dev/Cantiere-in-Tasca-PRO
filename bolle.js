@@ -114,24 +114,35 @@ function sigPad(title, askName, defName) {
       <div class="sig-b"><button type="button" class="btn" data-c>Cancella</button><button type="button" class="btn" data-x>Annulla</button><button type="button" class="btn solid" data-ok>Conferma</button></div></div>`;
     document.body.appendChild(el);
     const cv = el.querySelector('canvas'), hint = el.querySelector('.sig-hint');
-    const box = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
-    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.fillStyle = '#111';
-    let drawing = false, last = null, dirty = false, strokes = [];
+    const ctx = cv.getContext('2d'); let box = null, drawing = false, last = null, dirty = false, strokes = [];
+    // girando il telefono la zona della firma cambia misura: si rifà la tela e si ridisegnano i tratti in scala
+    // (prima la tela restava della misura iniziale e il tratto finiva lontano dal dito)
+    const fit = () => {
+      const nb = cv.getBoundingClientRect(); if (!nb.width || !nb.height) return;
+      if (box && Math.abs(nb.width - box.width) < 1 && Math.abs(nb.height - box.height) < 1) return;
+      const k = box ? nb.width / box.width : 1; box = nb; const dpr = window.devicePixelRatio || 1;
+      cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.fillStyle = '#111';
+      strokes = strokes.map(st => st.map(p => [p[0] * k, p[1] * k])); if (last) last = [last[0] * k, last[1] * k];
+      strokes.forEach(st => { ctx.beginPath(); ctx.arc(st[0][0], st[0][1], 1.3, 0, 7); ctx.fill(); if (st.length > 1) { ctx.beginPath(); ctx.moveTo(st[0][0], st[0][1]); st.slice(1).forEach(p => ctx.lineTo(p[0], p[1])); ctx.stroke(); } });
+    };
+    fit(); const onResize = () => setTimeout(fit, 80);
+    window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
+    const close = () => { window.removeEventListener('resize', onResize); window.removeEventListener('orientationchange', onResize); el.remove(); };
     const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    cv.addEventListener('pointerdown', e => { e.preventDefault(); drawing = true; last = pt(e); strokes.push([last]); try { cv.setPointerCapture(e.pointerId); } catch (x) {} ctx.beginPath(); ctx.arc(last[0], last[1], 1.3, 0, 7); ctx.fill(); dirty = true; hint.hidden = true; });
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); fit(); drawing = true; last = pt(e); strokes.push([last]); try { cv.setPointerCapture(e.pointerId); } catch (x) {} ctx.beginPath(); ctx.arc(last[0], last[1], 1.3, 0, 7); ctx.fill(); dirty = true; hint.hidden = true; });
     cv.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = pt(e); if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1.5) return; ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); last = p; strokes[strokes.length - 1].push(p); });
     const end = () => { drawing = false; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
     el.querySelector('[data-c]').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); dirty = false; strokes = []; hint.hidden = false; };
-    el.querySelector('[data-x]').onclick = () => { el.remove(); resolve(null); };
+    el.querySelector('[data-x]').onclick = () => { close(); resolve(null); };
     el.querySelector('[data-ok]').onclick = () => {
       if (!dirty) { toast('La firma è vuota'); return; }
       // si salvano i tratti (coordinate), non la foto: pochissimo spazio e qualità sempre nitida
       const k = 600 / box.width, W = 600, H = Math.round(box.height * k), lw = Math.round(2.6 * k * 10) / 10;
       const v = `${W},${H},${lw}|` + strokes.map(st => st.map(p => Math.round(p[0] * k) + ',' + Math.round(p[1] * k)).join(' ')).join(';');
       const name = askName ? el.querySelector('.sig-name').value.trim() : '';
-      el.remove(); resolve({ v, name, at: Date.now() });
+      close(); resolve({ v, name, at: Date.now() });
     };
   });
 }
