@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -640,7 +640,7 @@ function viewRiepilogo() {
       <button class="btn full" data-a="exportCsv">Esporta movimenti per Excel (CSV)</button>
       <button class="btn danger full" data-a="wipe">Cancella tutti i dati</button>
     </div>`}
-    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · ${db.jobs.length} lavori · ${db.materials.length} materiali · ${db.moves.length} movimenti · ${db.quotes.length} preventivi<br>Versione ${APP_VERSION} · © 2026 parisottotanara-dev</p>
+    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · ${db.jobs.length} lavori · ${db.materials.length} materiali · ${db.moves.length} movimenti · ${db.quotes.length} preventivi<br>Versione ${APP_VERSION} · © 2026 parisottotanara-dev<br><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a></p>
     ${isBoss() && !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length ? `<div class="hint"><b>Hai già usato l'app su questo telefono?</b> Se l'avevi cancellata e rimessa, i dati si recuperano dal file di backup.
       <button class="btn solid full" data-a="importJson">Ripristina i miei dati da un backup</button></div>` : ''}`
   };

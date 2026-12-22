@@ -27,7 +27,7 @@ function welcomeHTML() {
       <button type="button" class="btn solid full big" data-w="google">Entra con Google</button>
       <button type="button" class="btn full big" data-w="email">Entra con email</button>
       <p class="small muted" style="margin:6px 0 0">Con email: la prima volta tocca "Crea un nuovo account" e scegli una password.</p>
-      <button type="button" class="link small wel-bk" data-w="noinvite">Non è per me: lascia perdere l'invito</button></div>`;
+      <button type="button" class="link small wel-bk" data-w="noinvite">Non è per me: lascia perdere l'invito</button><p class="small muted" style="margin:14px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a></p></div>`;
   if (W.step !== 'start' || !db.settings.trade) return `<div class="wel-in">
       <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
       <p class="muted">Agenda, preventivi, bolle, fatture e conti per chi lavora nell'edilizia.</p>
@@ -46,7 +46,7 @@ function welcomeHTML() {
       <button type="button" class="btn full big" data-w="trial">Prova gratis ${TRIAL_DAYS} giorni senza account</button>
       <p class="small muted" style="margin:6px 0 0">I dati restano su questo dispositivo. Quando crei l'account li ritrovi tutti.</p>`
     : `<h2>Pronto a iniziare</h2><button type="button" class="btn solid full big" data-w="trial">Inizia</button>`}
-    <button type="button" class="link small wel-bk" data-w="backup">Ho un file di backup da ripristinare</button></div>`;
+    <button type="button" class="link small wel-bk" data-w="backup">Ho un file di backup da ripristinare</button><p class="small muted" style="margin:14px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a></p></div>`;
 }
 function showWelcome() {
   let el = document.getElementById('welcome');

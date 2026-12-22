@@ -266,6 +266,7 @@ function syEmailForm() {
       <div class="small out" data-err style="margin:-4px 0 10px"></div>
       <button type="button" class="btn solid full" data-in>Entra</button>
       <button type="button" class="btn full" data-new style="margin-top:8px">Crea un nuovo account</button>
+      <p class="small muted" style="text-align:center;margin:12px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a></p>
     </form></div>`;
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   const f = el.querySelector('form'), err = el.querySelector('[data-err]');
