@@ -178,7 +178,7 @@ const LV = {
   await t('abilitazione cancellata: non si vede più niente', assertFails(getDoc(doc(boss, 'companies', C, 'jobs/j1'))));
   await abil(C);
 
-  // ---------- v22: foto degli altri, fatture emesse, cambio del titolare ----------
+  // ---------- v23: foto degli altri, fatture emesse, cambio del titolare ----------
   await t('un collega non sostituisce la foto di un altro', assertFails(setDoc(doc(op2, 'companies', C, 'att/ph1_0'), { d: 'zzz', n: 1, i: 0, by: 'uOp' })));
   await t('nemmeno il titolare la sostituisce di nascosto', assertFails(setDoc(doc(boss, 'companies', C, 'att/ph1_0'), { d: 'zzz', n: 1, i: 0, by: 'uOp' })));
   await t('chi l\'ha messa la può ricaricare', assertSucceeds(setDoc(doc(op, 'companies', C, 'att/ph1_0'), { d: 'yyy', n: 1, i: 0, by: 'uOp' })));

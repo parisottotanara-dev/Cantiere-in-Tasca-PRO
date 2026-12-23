@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -203,7 +203,7 @@ const jobOnDay = (j, s) => isMulti(j) ? jobDays(j).includes(s) : j.date === s;
 /* ---------- Ore di ogni persona ----------
    Le ore di ognuno stanno per conto loro: j.hrs = { idPersona: minuti } (cantiere: j.days[data].hrs), il cronometro in
    j.timers = { idPersona: inizio }. Così due persone che segnano le ore insieme, anche senza rete, non si coprono: si sommano.
-   j.minutes, j.days[data].min e j.timerStart sono quelli di prima della v22: contano nel totale come ore "senza nome". */
+   j.minutes, j.days[data].min e j.timerStart sono quelli di prima della v23: contano nel totale come ore "senza nome". */
 const hrsSum = h => sum(Object.values(h || {}));
 const dayRecMin = d => d ? (+d.min || 0) + hrsSum(d.hrs) : 0;
 const dayMin = (j, s) => dayRecMin((j.days || {})[s]);
@@ -695,6 +695,25 @@ function viewRiepilogo() {
 }
 const VIEWS = { agenda: viewAgenda, lavori: viewLavori, soldi: viewSoldi, materiali: viewMateriali, riepilogo: viewRiepilogo };
 
+/* Dal 20/12/2026 (v19) l'app sta su cantiere-in-tasca-pro.web.app: lì l'accesso con Google funziona anche
+   dall'icona dell'iPhone. Il vecchio indirizzo github.io manda al nuovo chi non ha ancora dati; chi ne ha vede
+   un avviso (i dati del telefono restano legati all'indirizzo: senza account vanno portati con il backup). */
+const NEW_HOME = 'https://cantiere-in-tasca-pro.web.app/';
+const onOldHome = () => location.hostname === 'parisottotanara-dev.github.io';
+let movedAway = false;
+function moveBanner() {
+  if (!onOldHome() || !dbReady) return '';
+  const synced = typeof syncOn === 'function' && syncOn();
+  const empty = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;
+  if (empty && !synced) { if (!movedAway) { movedAway = true; location.replace(NEW_HOME + location.hash); } return ''; }
+  const sending = typeof SY !== 'undefined' && SY.status === 'sending';
+  return `<div class="hint" style="background:var(--amber-soft)"><b style="color:var(--amber)">L'app ha un nuovo indirizzo</b><br>
+    ${synced ? (sending ? 'Aspetta che le modifiche siano inviate (con campo), poi ' : 'I tuoi dati sono nell\'account: ')
+      + 'apri il nuovo indirizzo, entra con lo stesso account e mettilo sulla schermata Home al posto di questa icona.'
+      : 'I tuoi dati sono solo su questo telefono: prima salva un backup, poi apri il nuovo indirizzo e tocca <b>"Ho un file di backup da ripristinare"</b>. Poi mettilo sulla schermata Home al posto di questa icona.'}
+    ${synced ? '' : '<button class="btn full" data-a="exportJson" style="margin-top:8px">Salva backup adesso</button>'}
+    <a class="btn solid full" href="${NEW_HOME}" style="margin-top:8px">Apri il nuovo indirizzo</a></div>`;
+}
 function render() {
   openSwipe = null; drag = null;
   if (typeof applyTheme === 'function') applyTheme();
@@ -733,7 +752,7 @@ function render() {
   const warn = (saveFailed || !storageWorks())
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   const isMain = !S.page && !S.jobId && !S.quoteId && !S.recap && !S.bollaId && !S.invId && !S.manutId && !S.dicoId;
-  $('#main').innerHTML = warn + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
+  $('#main').innerHTML = warn + moveBanner() + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
   $('#fab').hidden = !isMain || S.tab === 'riepilogo' || !fabAllowed();
   if (typeof phHydrate === 'function') phHydrate();
 }
@@ -1080,7 +1099,7 @@ const A = {
   timer: (id, silent) => {
     const j = getJob(id);
     if (timerOn(j)) {
-      if (j.timerStart) addMyMin(j, sinceMin(j.timerStart), iso(new Date(j.timerStart))); // cronometro avviato prima della v22
+      if (j.timerStart) addMyMin(j, sinceMin(j.timerStart), iso(new Date(j.timerStart))); // cronometro avviato prima della v23
       const m = stopTimer(j, me().id);
       j.timerStart = null; if (silent !== true) toast('Tempo salvato: ' + fmtMin(myMin(j) || m));
     }

@@ -1,4 +1,4 @@
-// Prova della v22 con più telefoni: ore di ognuno, cestino, numeri di fattura doppi, avviso backup, cambio del titolare.
+// Prova della v23 con più telefoni: ore di ognuno, cestino, numeri di fattura doppi, avviso backup, cambio del titolare.
 // Serve il simulatore (vedi tests/impresa_test.js). Uso: node tests/dati_test.js http://localhost:8805/
 const { chromium, devices } = require('playwright');
 const conferma = require('./conferma_email');

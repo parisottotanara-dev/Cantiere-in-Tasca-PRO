@@ -105,11 +105,11 @@ Quello che segue (codici dalla console) resta valido come riserva.
 
 L'app funziona sempre anche **senza account** (dati solo sul telefono): il codice serve per l'account dell'impresa.
 
-**Cambiare il titolare di un'impresa (versione 22)**
+**Cambiare il titolare di un'impresa (versione 23)**
 Serve se un titolare perde il suo account o cede l'impresa. Puoi farlo solo tu, dall'app: **Imprese clienti e codici** →
 sull'impresa **Cambia titolare**. Prima telefona al titolare che conosci e accertati che la richiesta sia vera: chi apre
 il link vede tutti i dati. Il link vale una volta sola, per 48 ore; dopo, nella stessa pagina leggi quando è stato usato e
-con quale email. Funziona solo dopo aver ripubblicato le regole (`firestore.rules`) della versione 22.
+con quale email. Funziona solo dopo aver ripubblicato le regole (`firestore.rules`) della versione 23.
 
 ## 9. Indice per ritrovare l'impresa (obbligatorio)
 Serve perché, entrando da un telefono nuovo, l'app trovi l'impresa di cui fai parte. Senza, l'app avvisa

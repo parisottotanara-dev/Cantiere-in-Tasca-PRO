@@ -289,7 +289,7 @@ function invItem(f) {
   return `<button class="item" data-a="openInv" data-id="${f.id}">
     <div class="time qnum">${f.num ? esc(invLabel(f)) : '—'}</div>
     <div class="main"><div class="t">${f.tipoDoc === 'TD04' ? 'Nota di credito · ' : f.tipoDoc === 'TD02' ? 'Acconto · ' : ''}${esc(invClientName(f) || 'Cliente')}</div>
-      <div class="s">${esc(fmtDate(f.date, { day: 'numeric', month: 'short', year: 'numeric' }))} · <span class="chip ${col}">${lab}</span>${invDups(f).length ? ' <span class="chip red">Numero doppio</span>' : ''}</div></div>
+      <div class="s">${esc(fmtDate(f.date, { day: 'numeric', month: 'short', year: 'numeric' }))} · <span class="chip ${col}">${lab}</span></div>${invDups(f).length ? '<div class="s"><span class="chip red">Numero doppio</span></div>' : ''}</div>
     <div class="r num">${f.tipoDoc === 'TD04' ? '−' : ''}${eur(T.tot)}</div></button>`;
 }
 function invList() {
