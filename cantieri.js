@@ -8,12 +8,46 @@
      d'acconto (TD02) per acconto e SAL, normale (TD01) per il saldo, che cita le fatture d'acconto.
    ===================================================================== */
 
+/* ---------- Ore: campi in comune tra lavoro e cantiere ---------- */
+/** Ore e minuti di chi sta usando l'app (cantiere: quelle di oggi) */
+function hrsInputs(j) {
+  const m = Math.round(myMin(j) + runMin(j, me().id) + (soloTeam() ? sinceMin(j.timerStart) : 0)), w = (soloTeam() ? 'Ore' : 'Le tue ore') + (isMulti(j) ? ' oggi' : '');
+  return `<div class="row" style="margin-top:12px">
+        <label style="margin:0">${w}<input id="tH" inputmode="numeric" placeholder="0" value="${Math.floor(m / 60) || ''}"></label>
+        <label style="margin:0">Minuti<input id="tM" inputmode="numeric" placeholder="0" value="${m % 60 || ''}"></label></div>`;
+}
+/** Il titolare e chi gestisce i lavori possono correggere le ore di tutti */
+const hrsFixBtn = j => !soloTeam() && can('lavori', 2) ? `<button class="btn full" data-a="hrsFix" data-id="${j.id}" style="margin-top:8px">Correggi le ore di ognuno</button>` : '';
+function clearMine(j) { setMyMin(j, 0); if (j.timers) delete j.timers[me().id]; if (soloTeam()) j.timerStart = null; save(); render(); }
+/** Campi delle ore, una riga per persona: le proprie sempre, quelle degli altri solo per chi gestisce i lavori */
+function hrsRows(j, s) {
+  const [b, k] = hrsBox(j, s), mine = me().id, ids = [mine];
+  if (!soloTeam() && can('lavori', 2)) for (const id of [j.boss, ...(j.crew || []), ...Object.keys(b.hrs || {})]) if (id && !ids.includes(id)) ids.push(id);
+  const rows = ids.map(id => ['h_' + id, id === mine ? (soloTeam() ? '' : 'Le tue ore') : personName(id), Math.round(id === mine ? myMin(j, s) : (b.hrs || {})[id] || 0)]);
+  if (!soloTeam() && can('lavori', 2) && +b[k]) rows.push(['h0', 'Ore senza nome', Math.round(b[k])]);
+  return rows;
+}
+const hrsFields = rows => rows.map(([n, t, m]) => `${t ? `<div class="lbl">${esc(t)}</div>` : ''}<div class="row"><label>Ore<input name="${esc(n)}" inputmode="numeric" placeholder="0" value="${Math.floor(m / 60) || ''}"></label>
+      <label>Minuti<input name="${esc(n)}_m" inputmode="numeric" placeholder="0" value="${m % 60 || ''}"></label></div>`).join('');
+/** Salva solo le righe cambiate: quelle non toccate restano come arrivano dagli altri telefoni */
+function hrsApply(j, s, rows, v) {
+  for (const r of rows) {
+    const m = Math.max(0, num(v[r[0]]) * 60 + num(v[r[0] + '_m'])); if (m === r[2]) continue;
+    r[2] = m;
+    if (r[0] === 'h0') { const [b, k] = hrsBox(j, s, true); b[k] = m; } else setMyMin(j, m, s, r[0].slice(2));
+  }
+}
+function hrsForm(j) {
+  const rows = hrsRows(j, today());
+  return openSheet('Ore di ognuno', hrsFields(rows), { isNew: false, noDelete: true, apply: v => hrsApply(j, today(), rows, v), empty: () => false, add: () => {}, remove: () => {} });
+}
+
 /* ---------- Giornate ---------- */
 function daysCard(j) {
-  const days = jobDays(j), t = today(), tm = dayMin(j, t) + (j.timerStart ? (Date.now() - j.timerStart) / 60000 : 0);
+  const days = jobDays(j), t = today(), tm = dayMin(j, t) + runMin(j);
   const done = days.filter(s => s <= t).length;
   const row = s => {
-    const d = (j.days || {})[s] || {}, m = d.min || 0;
+    const d = (j.days || {})[s] || {}, m = dayRecMin(d);
     return `<button class="item${s === t ? ' day-today' : ''}" data-a="dayEdit" data-id="${j.id}:${s}">
       <div class="time"><div class="small">${esc(fmtDate(s, { weekday: 'short' }))}</div>${esc(fmtDate(s, { day: 'numeric', month: 'short' }))}</div>
       <div class="main"><div class="t">${s === t ? 'Oggi' : s < t ? (m ? 'Lavorato' : 'Ore da segnare') : 'Previsto'}</div>
@@ -21,15 +55,13 @@ function daysCard(j) {
       <div class="r num">${m ? fmtMin(m) : s <= t ? '<span class="muted">—</span>' : ''}</div></button>`;
   };
   return `<div class="card"><h3>Giornate e ore</h3>
-      <div class="kv"><span>Ore totali</span><span data-timer="${j.id}">${fmtMin(jobMinutes(j))}</span></div>
+      <div class="kv"><span>Ore totali</span><span data-timer="${j.id}">${fmtMin(jobMinutes(j))}</span></div>${hrsWhoHtml(j)}
       <div class="kv"><span>Giornate fatte</span><span>${done} su ${days.length}</span></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px">
         <div><div class="muted small">Oggi</div><div class="big">${fmtMin(tm)}</div></div>
-        <button class="btn ${j.timerStart ? 'danger' : 'solid'}" data-a="timer" data-id="${j.id}">${j.timerStart ? ICON.stop + ' Ferma' : ICON.play + ' Avvia'}</button>
+        <button class="btn ${timerOn(j) ? 'danger' : 'solid'}" data-a="timer" data-id="${j.id}">${timerOn(j) ? ICON.stop + ' Ferma' : ICON.play + ' Avvia'}</button>
       </div>
-      <div class="row" style="margin-top:12px">
-        <label style="margin:0">Ore oggi<input id="tH" inputmode="numeric" placeholder="0" value="${Math.floor(Math.round(tm) / 60) || ''}"></label>
-        <label style="margin:0">Minuti<input id="tM" inputmode="numeric" placeholder="0" value="${Math.round(tm) % 60 || ''}"></label></div>
+      ${hrsInputs(j)}
       <div class="quick">
         <button class="btn" data-a="addTime" data-id="60">+1 h</button>
         <button class="btn" data-a="addTime" data-id="240">+4 h</button>
@@ -43,9 +75,8 @@ function daysCard(j) {
 /** Il giorno fa parte del calendario normale del cantiere (lun-ven tra inizio e fine)? */
 function baseDay(j, s) { const wd = parseISO(s).getDay(); return s >= j.date && s <= j.end && wd >= 1 && wd <= 5; }
 function dayForm(j, s) {
-  const d = (j.days || {})[s] || {}, m = Math.round(d.min || 0);
-  const body = `<div class="row"><label>Ore<input name="h" inputmode="numeric" placeholder="0" value="${Math.floor(m / 60) || ''}"></label>
-      <label>Minuti<input name="mi" inputmode="numeric" placeholder="0" value="${m % 60 || ''}"></label></div>
+  const d = (j.days || {})[s] || {}, rows = hrsRows(j, s);
+  const body = `${hrsFields(rows)}
     <label>Nota della giornata<textarea name="note" placeholder="Es. Posa massetto bagno, arrivato il materiale">${esc(d.note || '')}</textarea></label>
     <label class="check"><input type="checkbox" name="off"> Giorno non lavorato: toglilo dall'agenda</label><div style="height:12px"></div>`;
   return openSheet(fmtDateLong(s), body, {
@@ -55,7 +86,7 @@ function dayForm(j, s) {
       if (v.off) { skip.add(s); extra.delete(s); if (j.days) delete j.days[s]; }
       else {
         skip.delete(s); if (!baseDay(j, s)) extra.add(s);
-        (j.days = j.days || {})[s] = { min: Math.max(0, num(v.h) * 60 + num(v.mi)), note: v.note.trim() };
+        hrsBox(j, s, true)[0].note = v.note.trim(); hrsApply(j, s, rows, v);
       }
       j.skip = [...skip].sort(); j.extra = [...extra].sort();
     },
@@ -222,6 +253,7 @@ function rateDueItem(x, showDate) {
 }
 
 Object.assign(A, {
+  hrsFix: id => { const j = getJob(id); if (j) hrsForm(j); },
   dayEdit: v => { const [id, s] = v.split(':'); const j = getJob(id); if (j) dayForm(j, s); },
   dayAdd: id => { const j = getJob(id); if (j) dayAddForm(j); },
   rateStart: id => {

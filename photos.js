@@ -138,7 +138,6 @@ function phViewer(kind, id, pid) {
 function phDropData(ids) {
   for (const id of ids) { idbDel('att:' + id).catch(() => {}); idbDel('th:' + id).catch(() => {}); phThumbs.delete(id); if (typeof syDelAtt === 'function') syDelAtt(id); }
 }
-const phDropAll = host => { if (host && host.photos && host.photos.length) phDropData(host.photos.map(p => p.id)); };
 
 /* ---------- Foto per il PDF della bolla ---------- */
 async function bollaPdfPhotos(b) {

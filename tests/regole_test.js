@@ -178,6 +178,42 @@ const LV = {
   await t('abilitazione cancellata: non si vede più niente', assertFails(getDoc(doc(boss, 'companies', C, 'jobs/j1'))));
   await abil(C);
 
+  // ---------- v22: foto degli altri, fatture emesse, cambio del titolare ----------
+  await t('un collega non sostituisce la foto di un altro', assertFails(setDoc(doc(op2, 'companies', C, 'att/ph1_0'), { d: 'zzz', n: 1, i: 0, by: 'uOp' })));
+  await t('nemmeno il titolare la sostituisce di nascosto', assertFails(setDoc(doc(boss, 'companies', C, 'att/ph1_0'), { d: 'zzz', n: 1, i: 0, by: 'uOp' })));
+  await t('chi l\'ha messa la può ricaricare', assertSucceeds(setDoc(doc(op, 'companies', C, 'att/ph1_0'), { d: 'yyy', n: 1, i: 0, by: 'uOp' })));
+  const fatt = (st, del) => item({ causale: 'riga\ndue', id: 'f9', status: st }, ['*'], 'uAmm', del);
+  await t('fattura al commercialista', assertSucceeds(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('commercialista'))));
+  await t('l\'amministrazione la segna emessa', assertSucceeds(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('emessa'))));
+  await t('emessa: l\'amministrazione non la cambia più', assertFails(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('bozza'))));
+  await t('emessa: l\'amministrazione non la elimina', assertFails(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('emessa', true))));
+  await t('emessa: il titolare può', assertSucceeds(setDoc(doc(boss, 'companies', C, 'fatture/f9'), fatt('emessa'))));
+  {
+    const P = 'PassaggioSegreto123456789', pd = (cid, h = 48) => ({ cid, nome: 'Edil Rossi', exp: Timestamp.fromMillis(Date.now() + h * 36e5) });
+    const claim = (d, u, code, email) => { const b = writeBatch(d); b.update(doc(d, 'companies', C), { owner: u, pass: code }); b.set(doc(d, 'companies', C, 'members', u), { uid: u, mid: 'titolare', name: 'N', email, role: 'titolare', lv: {}, active: true, code: '' }); b.update(doc(d, 'passaggi', code), { usato: serverTimestamp(), da: u, email }); return b.commit(); };
+    await t('il titolare non si crea da solo un codice di passaggio', assertFails(setDoc(doc(boss, 'passaggi', P), pd(C))));
+    await t('l\'amministrazione nemmeno', assertFails(setDoc(doc(amm, 'passaggi', P), pd(C))));
+    await t('codice inventato: non si diventa titolare', assertFails(claim(estraneo, 'uX', P, 'x@x.it')));
+    await t('codice troppo lungo nel tempo rifiutato', assertFails(setDoc(doc(prop, 'passaggi', P), pd(C, 100))));
+    await t('il proprietario dell\'app crea il codice', assertSucceeds(setDoc(doc(prop, 'passaggi', P), pd(C))));
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'passaggi', 'ScadutoSegreto1234567890'), pd(C, -1)); await setDoc(doc(c.firestore(), 'passaggi', 'AltraImpresa12345678901'), pd('zz')); });
+    await t('codice scaduto rifiutato', assertFails(claim(estraneo, 'uX', 'ScadutoSegreto1234567890', 'x@x.it')));
+    await t('codice di un\'altra impresa rifiutato', assertFails(claim(estraneo, 'uX', 'AltraImpresa12345678901', 'x@x.it')));
+    await t('non si prende l\'impresa senza lasciare la ricevuta', assertFails(updateDoc(doc(estraneo, 'companies', C), { owner: 'uX', pass: P })));
+    await t('non si passa l\'impresa a nome di un altro', assertFails(updateDoc(doc(estraneo, 'companies', C), { owner: 'uAmm', pass: P })));
+    await t('un estraneo non vede l\'elenco dei passaggi', assertFails(getDocs(collection(estraneo, 'passaggi'))));
+    await t('email falsa nella ricevuta rifiutata', assertFails(claim(amm, 'uAmm', P, 'finta@x.it')));
+    await t('chi ha il codice diventa titolare (era in amministrazione)', assertSucceeds(claim(amm, 'uAmm', P, 'amm@x.it')));
+    await t('il codice non si riusa', assertFails(claim(estraneo, 'uX', P, 'x@x.it')));
+    await t('il vecchio titolare non comanda più', assertFails(updateDoc(doc(boss, 'companies', C), { name: 'Mia' })));
+    await t('il vecchio titolare non vede più le persone', assertFails(getDocs(collection(boss, 'companies', C, 'members'))));
+    await t('il nuovo titolare toglie il vecchio', assertSucceeds(deleteDoc(doc(amm, 'companies', C, 'members', 'uBoss'))));
+    await t('il vecchio titolare non legge più niente', assertFails(getDoc(doc(boss, 'companies', C, 'settings/main'))));
+    await t('la ricevuta non si cancella', assertFails(deleteDoc(doc(prop, 'passaggi', P))));
+    await t('il proprietario dell\'app vede chi è il nuovo titolare', assertSucceeds(getDoc(doc(prop, 'passaggi', P)).then(d => { if (d.data().email !== 'amm@x.it') throw new Error('email'); })));
+    await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); await updateDoc(doc(f, 'companies', C), { owner: 'uBoss' }); await setDoc(doc(f, 'companies', C, 'members', 'uBoss'), { uid: 'uBoss', mid: 'titolare', name: 'T', email: '', role: 'titolare', lv: {}, active: true, code: '' }); });
+  }
+
   await t('il titolare sospende l\'operaio', assertSucceeds(updateDoc(doc(boss, 'companies', C, 'members', 'uOp'), { active: false })));
   await t('l\'operaio sospeso non vede più niente', assertFails(getDoc(doc(op, 'companies', C, 'jobs/j1'))));
   await t('il titolare toglie il secondo operaio', assertSucceeds(deleteDoc(doc(boss, 'companies', C, 'members', 'uOp2'))));

@@ -28,6 +28,17 @@ const ivaRateOf = v => isNatura(v) ? 0 : num(v);
 const getInv = id => db.fatture.find(f => f.id === id);
 const bollaInv = b => db.fatture.find(f => f.bollaId === b.id && f.tipoDoc !== 'TD04');
 const invYear = f => (f.date || today()).slice(0, 4);
+/** Altre fatture con lo stesso numero nello stesso anno (due persone le hanno generate insieme, per esempio senza rete) */
+const invDups = f => f.num ? db.fatture.filter(x => x !== f && x.num && invYear(x) === invYear(f) && +x.num === +f.num) : [];
+/** Avviso in Agenda: numeri di fattura doppi */
+function invDupBanner() {
+  if (!can('fatture')) return '';
+  const n = [...new Set(db.fatture.filter(f => invDups(f).length).map(invLabel))];
+  return n.length ? `<div class="hint inv-dup" style="background:var(--red-soft)"><b style="color:var(--red)">Fatture con lo stesso numero: ${esc(n.join(', '))}.</b> Correggi quella non ancora inviata prima di mandarla al commercialista.
+    <button class="btn full" data-a="invDupShow" style="margin-top:8px">Vai alle fatture</button></div>` : '';
+}
+/** Una fattura emessa la può toccare solo il titolare (lo stesso vale nel database) */
+const invFrozen = f => f.status === 'emessa' && !isBoss();
 const invLabel = f => f.num ? `${f.num}/${invYear(f)}` : 'Bozza';
 const locked = f => ['commercialista', 'emessa'].includes(f.status);
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -278,7 +289,7 @@ function invItem(f) {
   return `<button class="item" data-a="openInv" data-id="${f.id}">
     <div class="time qnum">${f.num ? esc(invLabel(f)) : '—'}</div>
     <div class="main"><div class="t">${f.tipoDoc === 'TD04' ? 'Nota di credito · ' : f.tipoDoc === 'TD02' ? 'Acconto · ' : ''}${esc(invClientName(f) || 'Cliente')}</div>
-      <div class="s">${esc(fmtDate(f.date, { day: 'numeric', month: 'short', year: 'numeric' }))} · <span class="chip ${col}">${lab}</span></div></div>
+      <div class="s">${esc(fmtDate(f.date, { day: 'numeric', month: 'short', year: 'numeric' }))} · <span class="chip ${col}">${lab}</span>${invDups(f).length ? ' <span class="chip red">Numero doppio</span>' : ''}</div></div>
     <div class="r num">${f.tipoDoc === 'TD04' ? '−' : ''}${eur(T.tot)}</div></button>`;
 }
 function invList() {
@@ -315,6 +326,7 @@ function viewInv(f) {
       <div style="margin-top:6px"><span class="chip ${col}">${lab}</span>${f.conservata ? ' <span class="chip green">Conservazione verificata</span>' : ''}</div>
       <div class="steps">${steps.map((s, i) => `<span class="${i <= cur ? 'on' : ''}">${INV_STATI[s][0]}</span>`).join('')}</div>
       ${f.dirty && ['generata', 'scaricata'].includes(f.status) ? '<div class="hint" style="background:var(--amber-soft);margin-top:10px">Hai modificato la fattura dopo averla generata: rigenerala e riscarica i file (il numero resta lo stesso).</div>' : ''}
+      ${invDups(f).length ? `<div class="hint" style="background:var(--red-soft);margin-top:10px"><b style="color:var(--red)">Numero doppio:</b> anche un'altra fattura (${esc(invDups(f).map(x => invClientName(x) || 'senza cliente').join(', '))}) ha il n. ${esc(invLabel(f))}. ${locked(f) ? 'Questa è già stata inviata: cambia il numero dell\'altra, o chiedi al commercialista.' : `Tocca Modifica e metti il n. ${nextInvNum(invYear(f), f)}, poi rigenera la fattura.`}</div>` : ''}
       ${f.status === 'scartata' ? '<div class="hint" style="background:var(--red-soft);margin-top:10px">Scartata dallo SdI: la fattura si considera non emessa. Correggi l\'errore e rigenerala: se la rinvii entro 5 giorni dalla notifica di scarto puoi mantenere numero e data.</div>' : ''}
       <div class="actions">
         ${f.status === 'bozza' || f.status === 'scartata' || (f.dirty && ['generata', 'scaricata'].includes(f.status)) ? `<button class="btn solid" data-a="genInv" data-id="${f.id}">${ICON.check} ${f.status === 'bozza' ? 'Genera fattura' : 'Rigenera fattura'}</button>` : ''}
@@ -496,7 +508,7 @@ function invFromBolla(b) {
   if (invTotals(f).exempt > 77.47) f.bollo = true;
   return f;
 }
-const logInv = (f, t) => { (f.log = f.log || []).push({ t, at: Date.now() }); };
+const logInv = (f, t) => { if (invFrozen(f)) return; (f.log = f.log || []).push({ t, at: Date.now() }); };
 
 /* ---------- Azioni ---------- */
 async function invDownload(f, kind) {
@@ -519,6 +531,7 @@ Object.assign(A, {
   invFilter: k => { S.ifl = k; S.iShow = 0; render(); },
   moreInv: () => { S.iShow = (S.iShow || PAGE) + PAGE * 2; $('#list').innerHTML = invList(); },
   openInv: id => go({ invId: id }),
+  invDupShow: () => { S.tab = 'soldi'; S.moneyMode = 'fatt'; S.ifl = 'tutte'; S.iq = ''; render(); toTop(); },
   editInv: id => invForm(getInv(id)),
   invFromBolla: id => {
     const b = getBolla(id); if (!b) return;
@@ -533,6 +546,7 @@ Object.assign(A, {
     const c = invCheck(f);
     if (c.err.length) { toast('Completa i dati segnati in rosso'); render(); return; }
     if (c.warn.length && !(await askConfirm('Generare la fattura?', 'Ci sono avvisi da controllare:\n• ' + c.warn.join('\n• '), 'Genera comunque', 'Torna a controllare'))) return;
+    if (!f.num && navigator.onLine === false && typeof syncOn === 'function' && syncOn() && !(await askConfirm('Sei senza rete', 'Se in questo momento un\'altra persona fa una fattura, le due possono prendere lo stesso numero. Meglio aspettare di avere campo. Se continui, l\'app ti avvisa quando si accorge del doppione.', 'Genera lo stesso', 'Aspetto la rete'))) return;
     if (!f.num) f.num = String(nextInvNum(invYear(f), f));
     f.prog = nextProg(); f.status = 'generata'; f.dirty = false; f.genAt = Date.now();
     logInv(f, `Generata (n. ${invLabel(f)}, file ${invXmlName(f)})`); save(); render();
@@ -550,7 +564,7 @@ Object.assign(A, {
   invIssued: async id => {
     const f = getInv(id); if (!f) return;
     if (!(await askConfirm('Segnare come emessa?', 'Fallo solo dopo aver verificato che lo SdI l\'ha accettata (ricevuta di consegna o di impossibilità di recapito). Dopo non si potrà più modificare.', 'Sì, è emessa', 'Annulla'))) return;
-    f.status = 'emessa'; logInv(f, 'Emessa: esito SdI verificato'); save(); render();
+    logInv(f, 'Emessa: esito SdI verificato'); f.status = 'emessa'; save(); render();
   },
   invRejected: async id => {
     const f = getInv(id); if (!f) return;
@@ -564,12 +578,12 @@ Object.assign(A, {
       ref: { num: invLabel(f), date: f.date }, refs: [], rateId: '', causale: `Storno fattura n. ${invLabel(f)} del ${fmtD(f.date)}`, log: [{ t: `Nota di credito della fattura n. ${invLabel(f)}`, at: Date.now() }] })));
     db.fatture.push(nc); save(); A.openInv(nc.id);
   },
-  invCons: id => { const f = getInv(id); if (!f) return; f.conservata = !f.conservata; logInv(f, f.conservata ? 'Conservazione a norma verificata' : 'Conservazione: verifica tolta'); save(); render(); },
+  invCons: id => { const f = getInv(id); if (!f) return; if (invFrozen(f)) return toast('Fattura emessa: la può cambiare solo il titolare'); f.conservata = !f.conservata; logInv(f, f.conservata ? 'Conservazione a norma verificata' : 'Conservazione: verifica tolta'); save(); render(); },
   invAttDel: v => { const [id, i] = v.split(':'); const f = getInv(id); if (!f || locked(f)) return; const a = f.att.splice(+i, 1)[0]; if (a && a.id) idbDel('att:' + a.id).catch(() => {}); save(); render(); },
   delInv: async id => {
     const f = getInv(id); if (!f) return;
     if (!(await askConfirm(f.status === 'bozza' ? 'Eliminare la bozza?' : 'Eliminare la fattura?', f.status === 'bozza' ? 'La bozza verrà eliminata.' : `È l'ultima numerata (n. ${invLabel(f)}) e non è ancora stata inviata: il numero tornerà libero.`))) return;
-    db.fatture = db.fatture.filter(x => x !== f); save(); A.back(); toast('Eliminata');
+    withTrash(() => { db.fatture = db.fatture.filter(x => x !== f); }); save(); A.back(); toast('Eliminata');
   }
 });
 // allegati

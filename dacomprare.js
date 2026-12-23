@@ -110,8 +110,8 @@ Object.assign(A, {
   delTodo: async id => {
     const t = getTodo(id); if (!t) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questa nota?', `"${t.text || 'Nota'}" verrà tolta dall'elenco Da ordinare.`))) return;
-    db.todo = db.todo.filter(x => x !== t); save(); render(); toast('Nota eliminata');
+    if (!(await askConfirm('Eliminare questa nota?', `"${t.text || 'Nota'}" verrà tolta dall'elenco Da ordinare. ${TRASH_MSG}`))) return;
+    withTrash(() => { db.todo = db.todo.filter(x => x !== t); }); save(); render(); toast('Nota eliminata');
   },
   todoBuy: id => {
     const t = getTodo(id); if (!t) return;
@@ -130,7 +130,7 @@ Object.assign(A, {
   },
   todoClear: async () => {
     if (!(await askConfirm('Togliere quelli acquistati?', 'Le note dei materiali acquistati verranno tolte dall\'elenco. Le spese registrate restano.', 'Togli', 'Annulla'))) return;
-    db.todo = db.todo.filter(t => !t.done); save(); render();
+    withTrash(() => { db.todo = db.todo.filter(t => !t.done); }); save(); render();
   }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'tdq' && e.key === 'Enter') { e.preventDefault(); A.todoQuick(e.target.dataset.job || ''); } });

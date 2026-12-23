@@ -950,10 +950,9 @@ Object.assign(A, {
   dicoDel: async id => {
     const d = getDico(id); if (!d) return;
     const lk = dicoLocked(d);
-    if (!(await askConfirm(lk ? 'Eliminare la dichiarazione emessa?' : 'Eliminare la bozza?', lk ? `La n. ${dicoLabel(d)} sparisce dall'app. Se l'hai già consegnata al cliente, conserva comunque una copia del PDF.` : 'Con lo schema e le firme. Non si potrà più recuperare.'))) return;
-    const ids = (d.schema || []).map(s => s.id).concat(d.progettoAtt ? [d.progettoAtt.id] : []);
+    if (!(await askConfirm(lk ? 'Eliminare la dichiarazione emessa?' : 'Eliminare la bozza?', lk ? `La n. ${dicoLabel(d)} sparisce dall'app. Se l'hai già consegnata al cliente, conserva comunque una copia del PDF.` : 'Con lo schema e le firme. ' + TRASH_MSG))) return;
     if (d.replaces) { const o = getDico(d.replaces.id); if (o && o.replacedBy === d.id) { delete o.replacedBy; logDico(o, 'La dichiarazione che la sostituiva è stata eliminata'); } }
-    db.dico = db.dico.filter(x => x !== d); save(); dicoDropAtt(ids); A.back(); toast('Dichiarazione eliminata');
+    withTrash(() => { db.dico = db.dico.filter(x => x !== d); }); save(); A.back(); toast('Dichiarazione eliminata');
   }
 });
 if (typeof dbReady !== 'undefined' && dbReady) render();

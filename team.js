@@ -88,12 +88,13 @@ const ACT_PERM = (() => {
   const m = {};
   const set = (names, p) => names.split(' ').forEach(n => { m[n] = p; });
   set('newJob editJob delJob toggleImp completeJob jobFromQuote jobFromBolla', ['lavori', 2]);
+  set('hrsFix', ['lavori', 2]);
   set('timer addTime resetTime dayEdit dayAdd newMat editMat', ['lavori', 1]);
   set('dupMat delMat todoTick todoBuy todoClear', ['materiali', 2]);
   set('todoQuick todoEdit dupTodo delTodo', ['materiali', 1]);
   set('togglePaid rateStart rateAddSal rateEdit', ['conti', 2]);
   set('allUnpaid openFlow exportCsv openRecap shareRecap statM statN statSel', ['conti', 1]);
-  set('invFilter moreInv openInv pdfInv sharePdfInv', ['fatture', 1]);
+  set('invFilter moreInv openInv invDupShow pdfInv sharePdfInv', ['fatture', 1]);
   set('editInv invFromBolla genInv xmlInv zipInv invSent invIssued invRejected creditNote invCons invAttDel delInv', ['fatture', 2]);
   set('qFilter moreQuotes openQuote', ['preventivi', 1]);
   set('editQuote', ['preventivi', 2]);
@@ -106,7 +107,7 @@ const ACT_PERM = (() => {
   set('openDico shareDico downloadDico', ['dico', 1]);
   set('dicoNew dicoFromJob dicoFromBolla dicoEdit dicoDraw dicoSchemaOpen dicoProgDel dicoDep dicoReplace', ['dico', 2]);
   set('dicoSignTech dicoSignDich dicoIssue dicoDel', ['dico', 3]);
-  set('bizForm dicoBizForm exportJson importJson wipe tradePick syRestorePre teamOpen memberNew roleNew', BOSS); // entrare, uscire e sincronizzare: sempre permesso a tutti
+  set('bizForm dicoBizForm exportJson importJson wipe tradePick syRestorePre teamOpen memberNew roleNew trashOpen trashBack trashEmpty', BOSS); // entrare, uscire e sincronizzare: sempre permesso a tutti
   return m;
 })();
 const LAV_MODE_PERM = { preventivi: 'preventivi', bolle: 'bolle', manut: 'manut', dico: 'dico' };
@@ -197,6 +198,7 @@ function crewDefaults(j) {
 const lvlText = (k, n) => (PERM_AREAS.find(a => a.k === k) || { l: [] }).l[n] || '';
 function viewTeamPage(page) {
   const [kind, id] = String(page).split(':');
+  if (kind === 'trash') return viewTrash();
   if (kind === 'member' && member(id)) return viewMember(member(id));
   if (kind === 'role' && roleOf(id)) return viewRole(roleOf(id));
   const t = team();

@@ -93,7 +93,7 @@ function jobVevent(j) {
   const desc = [j.bolla && 'Bolla n. ' + j.bolla, seeClient() && j.client && 'Cliente: ' + j.client, seeClient() && j.phone && 'Tel. ' + j.phone, j.address && 'Indirizzo: ' + j.address, seePrices() && num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
   const L = ['BEGIN:VEVENT', `UID:${j.id}@cantiere-in-tasca`, 'DTSTAMP:' + icsUTC(), 'LAST-MODIFIED:' + icsUTC(), 'SEQUENCE:' + (j.calSeq || 0), 'SUMMARY:' + icsEsc(summary)];
   if (j.time) {
-    const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(j.minutes || 0)) * 60000);
+    const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(jobSpan(j))) * 60000);
     L.push('DTSTART:' + icsDT(s), 'DTEND:' + icsDT(e));
     jobRems(j).forEach(m => L.push(...icsAlarm(m ? `-PT${m}M` : 'PT0M', summary)));
   } else { // giornata intera: gli avvisi partono dalle 8:00 del giorno indicato
@@ -217,7 +217,7 @@ function gcalJobUrl(j) {
   const text = (j.title || 'Lavoro') + (j.client ? ' – ' + j.client : '');
   const details = [j.bolla && 'Bolla n. ' + j.bolla, j.client && 'Cliente: ' + j.client, j.phone && 'Tel. ' + j.phone, num(j.amount) ? 'Importo: ' + eur(j.amount) : '', j.notes].filter(Boolean).join('\n');
   let dates;
-  if (j.time) { const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(j.minutes || 0)) * 60000); dates = gcalDT(s) + '/' + gcalDT(e); }
+  if (j.time) { const s = jobStart(j), e = new Date(s.getTime() + Math.max(60, Math.round(jobSpan(j))) * 60000); dates = gcalDT(s) + '/' + gcalDT(e); }
   else { const last = isMulti(j) ? j.end : j.date, nx = parseISO(last); nx.setDate(nx.getDate() + 1); dates = gcalD(j.date) + '/' + gcalD(iso(nx)); }
   return gcalLink({ text, dates, details, location: j.address || '' });
 }

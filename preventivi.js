@@ -202,7 +202,7 @@ function quoteForm(q) {
     add: () => db.quotes.push(q),
     remove: () => { db.quotes = db.quotes.filter(x => x !== q); db.jobs.forEach(j => { if (j.quoteId === q.id) j.quoteId = ''; }); if (S.quoteId === q.id) S.quoteId = null; },
     delTitle: 'Eliminare questo preventivo?',
-    delMsg: () => `Preventivo N. ${q.number}${q.client ? ' per ' + q.client : ''}. Non si potrà più recuperare.`,
+    delMsg: () => `Preventivo N. ${q.number}${q.client ? ' per ' + q.client : ''}. ${TRASH_MSG}`,
     init: f => {
       const box = f.querySelector('#qLines');
       const refresh = () => setTimeout(() => {
@@ -578,8 +578,8 @@ Object.assign(A, {
   qStatus: v => { const [id, st] = v.split(':'); const q = getQuote(id); if (q) { q.status = st; save(); render(); } },
   delQuote: async id => {
     const q = getQuote(id); if (!q) return;
-    if (!(await askConfirm('Eliminare questo preventivo?', `Preventivo N. ${q.number}${q.client ? ' per ' + q.client : ''}. Non si potrà più recuperare.`))) return;
-    db.quotes = db.quotes.filter(x => x !== q); db.jobs.forEach(j => { if (j.quoteId === id) j.quoteId = ''; });
+    if (!(await askConfirm('Eliminare questo preventivo?', `Preventivo N. ${q.number}${q.client ? ' per ' + q.client : ''}. ${TRASH_MSG}`))) return;
+    withTrash(() => { db.quotes = db.quotes.filter(x => x !== q); db.jobs.forEach(j => { if (j.quoteId === id) j.quoteId = ''; }); });
     save(); A.back(); toast('Preventivo eliminato');
   },
   shareQuote: async id => {

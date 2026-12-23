@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -20,6 +20,7 @@ function recSafe(r, depth = 0) {
     if ((k === 'id' || k === 'ref' || k === 'replacedBy' || /^[a-z]+Id$/.test(k)) && v != null && typeof v !== 'object' && !SAFE_ID.test(String(v))) return false;
     if ((k === 'crew') && Array.isArray(v) && !v.every(x => SAFE_ID.test(String(x)))) return false;
     if ((k === 'boss' || k === 'by') && v != null && typeof v !== 'object' && !SAFE_ID.test(String(v))) return false;
+    if ((k === 'hrs' || k === 'timers') && v && typeof v === 'object' && !Object.entries(v).every(([x, n]) => SAFE_ID.test(x) && typeof n === 'number')) return false;
     if (k === 'jobIds' && Array.isArray(v) && !v.every(x => SAFE_ID.test(String(x)))) return false;
     if (k === 'days' && v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).every(x => /^\d{4}-\d{2}-\d{2}$/.test(x))) return false;
     if (v && typeof v === 'object' && !recSafe(v, depth + 1)) return false;
@@ -88,6 +89,7 @@ function normalize(d) {
     moves: Array.isArray(d.moves) ? d.moves : [],
     manut: Array.isArray(d.manut) ? d.manut : [],
     dico: Array.isArray(d.dico) ? d.dico : [],
+    trash: Array.isArray(d.trash) ? d.trash : [], // cestino (cestino.js): resta su questo telefono, non si sincronizza
     settings: Object.assign({ lastBackup: null, hideInstall: false }, d.settings || {})
   };
 }
@@ -194,14 +196,60 @@ function jobDays(j) {
     const s = iso(d), wd = d.getDay(); if (wd >= 1 && wd <= 5 && !skip.has(s)) out.add(s);
   }
   (j.extra || []).forEach(s => { if (!skip.has(s)) out.add(s); });
-  Object.entries(j.days || {}).forEach(([s, x]) => { if (!skip.has(s) && (x.min > 0 || x.note)) out.add(s); });
+  Object.entries(j.days || {}).forEach(([s, x]) => { if (!skip.has(s) && (dayRecMin(x) > 0 || x.note)) out.add(s); });
   return [...out].sort();
 }
 const jobOnDay = (j, s) => isMulti(j) ? jobDays(j).includes(s) : j.date === s;
-const dayMin = (j, s) => ((j.days || {})[s] || {}).min || 0;
-const jobMinutes = j => (isMulti(j) ? sum(Object.values(j.days || {}).map(x => x.min || 0)) : (j.minutes || 0)) + (j.timerStart ? (Date.now() - j.timerStart) / 60000 : 0);
+/* ---------- Ore di ogni persona ----------
+   Le ore di ognuno stanno per conto loro: j.hrs = { idPersona: minuti } (cantiere: j.days[data].hrs), il cronometro in
+   j.timers = { idPersona: inizio }. Così due persone che segnano le ore insieme, anche senza rete, non si coprono: si sommano.
+   j.minutes, j.days[data].min e j.timerStart sono quelli di prima della v22: contano nel totale come ore "senza nome". */
+const hrsSum = h => sum(Object.values(h || {}));
+const dayRecMin = d => d ? (+d.min || 0) + hrsSum(d.hrs) : 0;
+const dayMin = (j, s) => dayRecMin((j.days || {})[s]);
+const sinceMin = t => t > 0 ? Math.max(0, (Date.now() - t) / 60000) : 0;
+/** Minuti dei cronometri accesi adesso (di tutti, o di una persona) */
+const runMin = (j, mid) => mid ? sinceMin((j.timers || {})[mid]) : sinceMin(j.timerStart) + sum(Object.values(j.timers || {}).map(sinceMin));
+const savedMin = j => isMulti(j) ? sum(Object.values(j.days || {}).map(dayRecMin)) : (+j.minutes || 0) + hrsSum(j.hrs);
+const jobMinutes = j => savedMin(j) + runMin(j);
+/** Quanto è durato il lavoro: se ci hanno lavorato in due nello stesso momento conta il più lungo, non la somma */
+const jobSpan = j => isMulti(j) ? 0 : (+j.minutes || 0) + Math.max(0, ...Object.values(j.hrs || {}).map(x => +x || 0));
+/** Dove si segnano le ore di oggi: il lavoro, o la giornata del cantiere. k = nome del campo con le ore senza nome */
+function hrsBox(j, s, create) {
+  if (!isMulti(j)) return [j, 'minutes'];
+  if (create) { const d = (j.days = j.days || {}); d[s] = d[s] || { min: 0, note: '' }; return [d[s], 'min']; }
+  return [(j.days || {})[s] || {}, 'min'];
+}
+/** Chi lavora da solo: anche le ore senza nome sono sue */
+const soloTeam = () => activeMembers().length < 2;
+const myMin = (j, s = today(), mid = me().id) => { const [b, k] = hrsBox(j, s); return (+(b.hrs || {})[mid] || 0) + (soloTeam() ? +b[k] || 0 : 0); };
+function setMyMin(j, v, s = today(), mid = me().id) {
+  const [b, k] = hrsBox(j, s, true);
+  if (soloTeam()) b[k] = 0;
+  (b.hrs = b.hrs || {})[mid] = Math.max(0, v);
+}
+const addMyMin = (j, m, s, mid) => setMyMin(j, myMin(j, s, mid) + m, s, mid);
+const timerOn = j => !!((j.timers || {})[me().id] || j.timerStart);
+/** Ferma il cronometro di una persona e aggiunge il tempo alle sue ore */
+function stopTimer(j, mid) {
+  const t = (j.timers || {})[mid]; if (!t) return 0;
+  const m = sinceMin(t); delete j.timers[mid]; addMyMin(j, m, iso(new Date(t)), mid); return m;
+}
+const personName = id => (member(id) || {}).name || 'Persona non più in squadra';
+/** "Luca 1 h · Marco 2 h": chi ha fatto quanto (solo se ha senso mostrarlo) */
+function hrsWho(j, s) {
+  const tot = {}; let free = 0;
+  for (const [b, k] of isMulti(j) ? (s ? [hrsBox(j, s)] : Object.values(j.days || {}).map(d => [d, 'min'])) : [[j, 'minutes']]) {
+    free += +b[k] || 0; for (const [id, v] of Object.entries(b.hrs || {})) tot[id] = (tot[id] || 0) + (+v || 0);
+  }
+  const rows = Object.entries(tot).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([id, v]) => [personName(id), v]);
+  if (free > 0 && !soloTeam()) rows.push(['Senza nome', free]);
+  return rows.length > 1 || (rows.length && !soloTeam()) ? rows : [];
+}
+const hrsWhoHtml = (j, s) => hrsWho(j, s).map(([n, v]) => `<div class="kv"><span>${esc(n)}</span><span>${fmtMin(v)}</span></div>`).join('');
 /** Aggiunge minuti a una giornata del cantiere */
 function addDayMin(j, s, m) { const d = (j.days = j.days || {}); d[s] = d[s] || { min: 0, note: '' }; d[s].min = Math.max(0, (d[s].min || 0) + m); }
+function addDayHrs(j, s, hrs) { for (const [id, v] of Object.entries(hrs || {})) if (+v) { const [b] = hrsBox(j, s, true); (b.hrs = b.hrs || {})[id] = (+b.hrs[id] || 0) + +v; } }
 
 /* ---------- Pagamenti a rate (acconto, SAL, saldo) ----------
    j.rate = [{ id, kind: 'acconto'|'sal'|'saldo', pct, eur, due, paid, paidDate, payMethod, invId }]
@@ -306,7 +354,7 @@ function matItem(m, showJob = true) {
     ${seePrices() ? `<div class="r num">${eur(matTotal(m))}</div>` : ''}</button></div>`;
 }
 function timerBanner() {
-  return myJobs().filter(j => j.timerStart && j.id !== S.jobId).map(j =>
+  return myJobs().filter(j => timerOn(j) && j.id !== S.jobId).map(j =>
     `<button class="timerbar" data-a="openJob" data-id="${j.id}"><span class="pulse"></span><span style="flex:1">${esc(j.title)}</span><span data-timer="${j.id}">${fmtMin(jobMinutes(j))}</span></button>`).join('');
 }
 const ICON = {
@@ -362,13 +410,13 @@ function viewAgenda() {
   // Promemoria backup: se è passata più di una settimana
   const lbk = db.settings.lastBackup, bkDays = lbk ? Math.floor((Date.now() - lbk) / 864e5) : null;
   const synced = typeof syncOn === 'function' && syncOn(); // con l'account i dati sono già al sicuro online
-  const backupHint = isBoss() && !isEmpty && !synced && (bkDays === null || bkDays >= 7) ? `<div class="hint" style="background:var(--amber-soft)">
+  const backupHint = isBoss() && !isEmpty && (bkDays === null || bkDays >= 7) ? `<div class="hint" style="background:var(--amber-soft)">
     <b style="color:var(--amber)">${bkDays === null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${bkDays} giorni fa.`}</b>
-    Se cancelli l'app dal telefono i dati si perdono: salvane una copia (su iCloud/File o su WhatsApp).
+    ${synced ? 'I dati sono online, ma una copia tua ti salva se qualcosa va storto: mettila su iCloud/File o mandatela via email.' : 'Se cancelli l\'app dal telefono i dati si perdono: salvane una copia (su iCloud/File o su WhatsApp).'}
     <button class="btn solid full" data-a="exportJson">Salva backup adesso</button></div>` : '';
   return {
     title: 'Agenda',
-    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${installHint}
+    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${typeof invDupBanner === 'function' ? invDupBanner() : ''}${backupHint}${installHint}
     <div class="card">${monthNav(`${MONTHS[m]} ${y}`, 'calPrev', 'calNext', 'calToday')}<div class="cal">${cells}</div></div>
     <div class="sec">${esc(fmtDateLong(S.day))}</div>
     <div class="list">${dayJobs.map(j => jobItem(j, false)).join('')}${dayRates.map(x => rateDueItem(x)).join('')}${dayJobs.length || dayRates.length ? '' : `<div class="empty">Nessun impegno.${can('lavori', 2) ? '<br><button class="btn full" data-a="newJob">+ Aggiungi impegno</button>' : ''}</div>`}</div>
@@ -453,20 +501,19 @@ function viewJob(j) {
       ${j.status === 'programmato' ? `<div class="muted small" style="margin-top:10px">🔔 ${jobRems(j).length ? jobRems(j).map(remLc).join(', ') : 'Nessun promemoria'}</div>
         ${jobRems(j).length && j.date >= today() ? `<div class="small" style="margin-top:4px;font-weight:600">${calLabel(j)}</div>` : ''}` : ''}</div>
 
-    ${isMulti(j) && typeof daysCard === 'function' ? daysCard(j) : !can('lavori', 1) ? `<div class="card"><h3>Tempo impiegato</h3><div class="big">${fmtMin(mins)}</div></div>` : `<div class="card"><h3>Tempo impiegato</h3>
+    ${isMulti(j) && typeof daysCard === 'function' ? daysCard(j) : !can('lavori', 1) ? `<div class="card"><h3>Tempo impiegato</h3><div class="big">${fmtMin(mins)}</div>${hrsWhoHtml(j)}</div>` : `<div class="card"><h3>Tempo impiegato</h3>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <div class="big" data-timer="${j.id}">${fmtMin(mins)}</div>
-        <button class="btn ${j.timerStart ? 'danger' : 'solid'}" data-a="timer" data-id="${j.id}">${j.timerStart ? ICON.stop + ' Ferma' : ICON.play + ' Avvia'}</button>
+        <button class="btn ${timerOn(j) ? 'danger' : 'solid'}" data-a="timer" data-id="${j.id}">${timerOn(j) ? ICON.stop + ' Ferma' : ICON.play + ' Avvia'}</button>
       </div>
-      <div class="muted small" style="margin-top:6px">${j.timerStart ? 'Cronometro in corso…' : 'Avvia il cronometro quando inizi, oppure scrivi tu il tempo qui sotto.'}</div>
-      <div class="row" style="margin-top:12px">
-        <label style="margin:0">Ore<input id="tH" inputmode="numeric" placeholder="0" value="${Math.floor(Math.round(mins) / 60) || ''}"></label>
-        <label style="margin:0">Minuti<input id="tM" inputmode="numeric" placeholder="0" value="${Math.round(mins) % 60 || ''}"></label></div>
+      ${hrsWhoHtml(j)}
+      <div class="muted small" style="margin-top:6px">${timerOn(j) ? 'Cronometro in corso…' : 'Avvia il cronometro quando inizi, oppure scrivi tu il tempo qui sotto.'}${soloTeam() ? '' : ' Qui segni solo le <b>tue</b> ore: quelle degli altri si sommano da sole.'}</div>
+      ${hrsInputs(j)}
       <div class="quick">
         <button class="btn" data-a="addTime" data-id="15">+15 min</button>
         <button class="btn" data-a="addTime" data-id="30">+30 min</button>
         <button class="btn" data-a="addTime" data-id="60">+1 h</button>
-        <button class="btn danger" data-a="resetTime">Azzera</button></div></div>`}
+        <button class="btn danger" data-a="resetTime">Azzera</button></div>${hrsFixBtn(j)}</div>`}
 
     ${typeof photoSection === 'function' ? photoSection('job', j.id) : ''}
     ${typeof jobTodoSection === 'function' && j.status !== 'annullato' && can('materiali') ? jobTodoSection(j) : ''}
@@ -638,6 +685,7 @@ function viewRiepilogo() {
       <button class="btn solid full" data-a="exportJson">Salva backup</button>
       <button class="btn full" data-a="importJson">Ripristina da backup</button>
       <button class="btn full" data-a="exportCsv">Esporta movimenti per Excel (CSV)</button>
+      <button class="btn full" data-a="trashOpen">🗑 Cestino (ultimi ${TRASH_DAYS} giorni)</button>
       <button class="btn danger full" data-a="wipe">Cancella tutti i dati</button>
     </div>`}
     <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · ${db.jobs.length} lavori · ${db.materials.length} materiali · ${db.moves.length} movimenti · ${db.quotes.length} preventivi<br>Versione ${APP_VERSION} · © 2026 parisottotanara-dev</p>
@@ -699,6 +747,7 @@ function recAttIds(r) {
 function allAttIds() {
   const ids = [];
   for (const c of ['fatture', 'jobs', 'bolle', 'dico']) for (const r of db[c] || []) ids.push(...recAttIds(r));
+  for (const x of db.trash || []) ids.push(...recAttIds(x.rec || {})); // nel cestino: le foto servono ancora
   const B = db.settings.biz || {};
   for (const a of [B.dcTimbro, B.dcVisura]) if (a && a.id) ids.push(a.id);
   return [...new Set(ids)];
@@ -813,7 +862,7 @@ function openSheet(title, body, cfg) {
   if (!cfg.noDelete) el.querySelector('[data-del]').onclick = async () => {
     if (!inserted) { el.remove(); document.body.style.overflow = ''; render(); return; }
     if (await askConfirm(cfg.delTitle || 'Sei sicuro di voler eliminare?', (typeof cfg.delMsg === 'function' ? cfg.delMsg() : cfg.delMsg) || 'Non si potrà più recuperare.')) {
-      cfg.remove(); save();
+      withTrash(() => cfg.remove()); save();
       el.remove(); document.body.style.overflow = ''; render(); toast('Eliminato');
     }
   };
@@ -831,7 +880,7 @@ function jobForm(j, presetDate, fromQuote) {
   const isNew = !j;
   j = j || { id: uid(), created: Date.now(), date: presetDate || today(), time: '', status: 'programmato', minutes: 0, amount: 0, paid: false };
   if (isNew) crewDefaults(j);
-  const mins = Math.round(j.minutes || 0);
+  const mins = Math.round(savedMin(j)), hrsOthers = !isMulti(j) && hrsWho(j).length > 0 && !(Object.keys(j.hrs || {}).every(id => id === me().id) && !(+j.minutes));
   const avail = !can('preventivi') ? [] : db.quotes.filter(q => { const x = quoteJob(q); return !x || x === j; }).sort((a, b) => (b.created || 0) - (a.created || 0));
   const qSel = avail.length ? `<label>Da un preventivo <span class="muted">(facoltativo)</span><select name="quoteId">${opt('', j.quoteId || '', '— Nessuno —')}${avail.map(q => opt(q.id, j.quoteId || '', `N. ${q.number} · ${q.title || 'Preventivo'}${q.client ? ' · ' + q.client : ''} · ${eur(quoteTotals(q).tot)}`)).join('')}</select></label>` : '';
   const body = `${qSel}
@@ -847,7 +896,8 @@ function jobForm(j, presetDate, fromQuote) {
       <label class="j-multi">Fine prevista<input type="date" name="end" value="${esc(j.end || '')}"></label></div>
     <p class="muted small j-multi" style="margin:-6px 0 12px">In agenda compare da lunedì a venerdì. Nel lavoro puoi togliere giorni (pioggia, fermo) o aggiungerne (un sabato) e segnare le ore di ogni giornata.</p>
     <label>Stato<select name="status">${opt('programmato', j.status, 'Programmato')}${opt('completato', j.status, 'Completato')}${opt('annullato', j.status, 'Annullato')}</select></label>
-    <div class="row j-one"><label>Ore impiegate<input name="h" inputmode="numeric" placeholder="0" value="${Math.floor(mins / 60) || ''}"></label>
+    ${hrsOthers ? `<div class="j-one hint">Ore impiegate: <b>${fmtMin(mins)}</b> (${esc(hrsWho(j).map(([n, v]) => n + ' ' + fmtMin(v)).join(', '))}). Si cambiano dalla pagina del lavoro.</div>` : ''}
+    <div class="row j-one"${hrsOthers ? ' style="display:none"' : ''}><label>Ore impiegate<input name="h" inputmode="numeric" placeholder="0" value="${Math.floor(mins / 60) || ''}"></label>
       <label>Minuti<input name="mi" inputmode="numeric" placeholder="0" value="${mins % 60 || ''}"></label></div>
     <div class="j-money"${seePrices() ? '' : ' hidden'}><label>Importo al cliente (€)<input name="amount" inputmode="decimal" placeholder="0,00" value="${numIn(j.amount)}"></label>
     <div class="j-pay"${can('conti', 2) ? '' : ' hidden'}><label class="check"><input type="checkbox" name="paid" ${j.paid ? 'checked' : ''}> Già pagato</label><div style="height:12px"></div>
@@ -861,16 +911,17 @@ function jobForm(j, presetDate, fromQuote) {
       title: d.title.trim(), bolla: (d.bolla || '').trim(), client: d.client.trim(), phone: d.phone.trim(), address: d.address.trim(),
       date, time: d.multi ? '' : d.time, status: d.status,
       multi: !!d.multi, end: d.multi ? (d.end && d.end > date ? d.end : date) : '',
-      minutes: d.multi ? (j.minutes || 0) : Math.max(0, num(d.h) * 60 + num(d.mi)),
       amount: Math.abs(num(d.amount)), paid: !!d.paid, paidDate: d.paid ? (d.paidDate || today()) : '', payMethod: d.payMethod, notes: d.notes.trim(),
       quoteId: d.quoteId !== undefined ? d.quoteId : (j.quoteId || ''),
       reminders: readRems(d)
     }); crewApply(j, d);
+      if (!j.multi && !wasMulti && !hrsOthers) { const v = Math.max(0, num(d.h) * 60 + num(d.mi)); if (v !== Math.round(savedMin(j))) { const x = myMin(j) + v - savedMin(j); if (x < 0) j.minutes = Math.max(0, (+j.minutes || 0) + x); setMyMin(j, x); } }
       if (j.multi && !wasMulti) { // il tempo già segnato (oltre a quello delle giornate) va nel primo giorno
-        const more = (j.minutes || 0) - sum(Object.values(j.days || {}).map(x => x.min || 0)); if (more > 0) addDayMin(j, j.date, more); j.minutes = 0; }
-      if (!j.multi && wasMulti) { j.minutes = sum(Object.values(j.days || {}).map(x => x.min || 0)); }
+        const D = Object.values(j.days || {}), more = (j.minutes || 0) - sum(D.map(x => x.min || 0)); if (more > 0) addDayMin(j, j.date, more); j.minutes = 0;
+        addDayHrs(j, j.date, Object.fromEntries(Object.entries(j.hrs || {}).map(([id, v]) => [id, Math.max(0, v - sum(D.map(x => (x.hrs || {})[id])))]))); j.hrs = {}; }
+      if (!j.multi && wasMulti) { const D = Object.values(j.days || {}), h = {}; j.minutes = sum(D.map(x => x.min || 0)); D.forEach(x => Object.entries(x.hrs || {}).forEach(([id, v]) => { h[id] = (h[id] || 0) + (+v || 0); })); j.hrs = h; }
     },
-    empty: () => !(j.title || j.client || j.phone || j.address || j.notes || j.amount || j.minutes),
+    empty: () => !(j.title || j.client || j.phone || j.address || j.notes || j.amount || jobMinutes(j)),
     add: () => db.jobs.push(j),
     after: () => {
       S.day = j.date; const dd = parseISO(j.date); S.cy = dd.getFullYear(); S.cm = dd.getMonth();
@@ -880,7 +931,7 @@ function jobForm(j, presetDate, fromQuote) {
     },
     remove: () => { db.materials = db.materials.filter(m => m.jobId !== j.id); db.todo = (db.todo || []).filter(t => t.jobId !== j.id); (db.bolle || []).forEach(b => { if (b.jobId === j.id) b.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j); if (S.jobId === j.id) S.jobId = null; },
     delTitle: 'Eliminare questo lavoro?',
-    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`,
+    delMsg: () => `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. ${TRASH_MSG}`,
     init: f => {
       // Scegliendo un preventivo, il lavoro si compila con i suoi dati
       const fillFromQuote = () => {
@@ -936,7 +987,7 @@ function matForm(m, jobId) {
     add: () => db.materials.push(m),
     remove: () => { db.materials = db.materials.filter(x => x !== m); },
     delTitle: 'Eliminare questo materiale?',
-    delMsg: () => `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} verrà eliminato. Non si potrà più recuperare.`,
+    delMsg: () => `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} verrà eliminato. ${TRASH_MSG}`,
     init: f => {
       const upd = () => { $('#mTot').textContent = eur(num(f.qty.value) * num(f.unitCost.value)); };
       f.qty.addEventListener('input', upd); f.unitCost.addEventListener('input', upd);
@@ -972,7 +1023,7 @@ function moveForm(v) {
     add: () => db.moves.push(v),
     remove: () => { db.moves = db.moves.filter(x => x !== v); },
     delTitle: 'Eliminare questo movimento?',
-    delMsg: () => `${v.type === 'in' ? 'Entrata' : 'Uscita'} di ${eur(v.amount)}${v.desc ? ' – ' + v.desc : ''} verrà eliminata. Non si potrà più recuperare.`,
+    delMsg: () => `${v.type === 'in' ? 'Entrata' : 'Uscita'} di ${eur(v.amount)}${v.desc ? ' – ' + v.desc : ''} verrà eliminata. ${TRASH_MSG}`,
     after: () => { const dd = parseISO(v.date); S.my = dd.getFullYear(); S.mm = dd.getMonth(); }
   });
 }
@@ -1025,15 +1076,15 @@ const A = {
   },
   newJob: () => jobForm(null, S.day),
   editJob: id => jobForm(getJob(id)),
-  completeJob: id => { const j = getJob(id); j.status = 'completato'; if (j.timerStart) A.timer(id, true); save(); render(); toast('Lavoro completato'); if (typeof mnAskRepeat === 'function') setTimeout(() => mnAskRepeat(j), 400); },
+  completeJob: id => { const j = getJob(id); j.status = 'completato'; if (j.timerStart) A.timer(id, true); Object.keys(j.timers || {}).forEach(mid => stopTimer(j, mid)); save(); render(); toast('Lavoro completato'); if (typeof mnAskRepeat === 'function') setTimeout(() => mnAskRepeat(j), 400); },
   timer: (id, silent) => {
     const j = getJob(id);
-    if (j.timerStart) {
-      const m = (Date.now() - j.timerStart) / 60000;
-      if (isMulti(j)) addDayMin(j, iso(new Date(j.timerStart)), m); else j.minutes = (j.minutes || 0) + m;
-      j.timerStart = null; if (silent !== true) toast('Tempo salvato: ' + fmtMin(isMulti(j) ? dayMin(j, today()) || m : j.minutes));
+    if (timerOn(j)) {
+      if (j.timerStart) addMyMin(j, sinceMin(j.timerStart), iso(new Date(j.timerStart))); // cronometro avviato prima della v22
+      const m = stopTimer(j, me().id);
+      j.timerStart = null; if (silent !== true) toast('Tempo salvato: ' + fmtMin(myMin(j) || m));
     }
-    else j.timerStart = Date.now();
+    else (j.timers = j.timers || {})[me().id] = Date.now();
     save(); render();
   },
   togglePaid: id => {
@@ -1082,19 +1133,17 @@ const A = {
   },
   addTime: n => {
     const j = getJob(S.jobId); if (!j) return;
-    if (isMulti(j)) { addDayMin(j, today(), +n); save(); render(); toast('Aggiunti ' + fmtMin(+n) + ' a oggi · oggi ' + fmtMin(dayMin(j, today()))); return; }
-    j.minutes = jobMinutes(j) + +n;
-    if (j.timerStart) j.timerStart = Date.now();
-    save(); render(); toast('Aggiunti ' + fmtMin(+n) + ' · totale ' + fmtMin(jobMinutes(j)));
+    addMyMin(j, +n); save(); render();
+    toast('Aggiunti ' + fmtMin(+n) + (isMulti(j) ? ' a oggi · oggi ' + fmtMin(dayMin(j, today())) : ' · totale ' + fmtMin(jobMinutes(j))));
   },
   resetTime: async () => {
     const j = getJob(S.jobId); if (!j) return;
     if (isMulti(j)) {
-      if (!(await askConfirm('Azzerare il tempo di oggi?', `Le ore di oggi (${fmtMin(dayMin(j, today()))}) torneranno a zero. Le altre giornate restano.`, 'Azzera', 'Annulla'))) return;
-      if (j.days && j.days[today()]) j.days[today()].min = 0; j.timerStart = null; save(); render(); return;
+      if (!(await askConfirm('Azzerare il tempo di oggi?', `Le ${soloTeam() ? '' : 'tue '}ore di oggi (${fmtMin(myMin(j) + runMin(j, me().id))}) torneranno a zero. Le altre giornate${soloTeam() ? '' : ' e le ore degli altri'} restano.`, 'Azzera', 'Annulla'))) return;
+      clearMine(j); return;
     }
-    if (!(await askConfirm('Azzerare il tempo?', `Il tempo di questo lavoro (${fmtMin(jobMinutes(j))}) tornerà a zero.`, 'Azzera', 'Annulla'))) return;
-    j.minutes = 0; j.timerStart = null; save(); render();
+    if (!(await askConfirm('Azzerare il tempo?', `${soloTeam() ? 'Il tempo di questo lavoro' : 'Il tuo tempo su questo lavoro'} (${fmtMin(myMin(j) + runMin(j, me().id))}) tornerà a zero.${soloTeam() ? '' : ' Le ore degli altri restano.'}`, 'Azzera', 'Annulla'))) return;
+    clearMine(j);
   },
   toggleImp: id => {
     const j = getJob(id); if (!j) return;
@@ -1112,20 +1161,20 @@ const A = {
   delMat: async id => {
     const m = getMat(id); if (!m) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questo materiale?', `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} · ${eur(matTotal(m))}. La spesa verrà tolta anche da Contabilità e Riepilogo.`))) return;
-    db.materials = db.materials.filter(x => x !== m);
-    (db.todo || []).forEach(t => { if (t.matId === id) t.matId = ''; });
+    if (!(await askConfirm('Eliminare questo materiale?', `"${m.name || 'Materiale'}"${m.brand ? ' (' + m.brand + ')' : ''} · ${eur(matTotal(m))}. La spesa verrà tolta anche da Contabilità e Riepilogo. ${TRASH_MSG}`))) return;
+    withTrash(() => { db.materials = db.materials.filter(x => x !== m); (db.todo || []).forEach(t => { if (t.matId === id) t.matId = ''; }); });
     save(); render(); toast('Materiale eliminato');
   },
   delJob: async id => {
     const j = getJob(id); if (!j) return;
     closeSwipe();
-    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. Non si potrà più recuperare.`))) return;
-    // le foto restano alla bolla del lavoro, se c'è; altrimenti si eliminano
+    if (!(await askConfirm('Eliminare questo lavoro?', `"${j.title || 'Lavoro'}"${j.client ? ' di ' + j.client : ''} verrà eliminato insieme ai materiali e alle note da ordinare collegati. ${TRASH_MSG}`))) return;
+    withTrash(() => {
+    // le foto restano alla bolla del lavoro, se c'è; altrimenti restano nel cestino con il lavoro
     const bk = (db.bolle || []).find(b => b.jobId === id);
     if (bk && j.photos && j.photos.length) bk.photos = (bk.photos || []).concat(j.photos);
-    else if (typeof phDropAll === 'function') phDropAll(j);
     db.materials = db.materials.filter(m => m.jobId !== id); db.todo = (db.todo || []).filter(t => t.jobId !== id); (db.bolle || []).forEach(b => { if (b.jobId === id) b.jobId = ''; }); db.jobs = db.jobs.filter(x => x !== j);
+    });
     save(); render(); toast('Lavoro eliminato');
   },
   hideInstall: () => { db.settings.hideInstall = true; save(); render(); },
@@ -1150,10 +1199,11 @@ const A = {
   },
   wipe: async () => {
     const acc = typeof syncOn === 'function' && syncOn() ? ' Sei collegato all\'account: verranno eliminati anche dall\'account e da tutti gli altri dispositivi.' : '';
-    if (!(await askConfirm('Cancellare TUTTI i dati?', 'Verranno eliminati tutti i lavori, i materiali e i movimenti.' + acc + ' Fai prima un backup!', 'Cancella tutto'))) return;
+    if (!(await askConfirm('Cancellare TUTTI i dati?', 'Verranno eliminati tutti i lavori, i materiali e i movimenti.' + acc + ` Restano nel cestino per ${TRASH_DAYS} giorni: per cancellarli subito svuota anche il cestino.`, 'Cancella tutto'))) return;
     if (prompt('Per confermare scrivi CANCELLA') !== 'CANCELLA') return;
-    const keepW = { trade: db.settings.trade, trialStart: db.settings.trialStart };
-    db = normalize(); Object.assign(db.settings, keepW); save(); render(); toast('Dati cancellati');
+    // con l'account restano la squadra e l'intestazione: senza la squadra tutti perderebbero l'accesso
+    const keepW = typeof syncOn === 'function' && syncOn() ? db.settings : { trade: db.settings.trade, trialStart: db.settings.trialStart };
+    withTrash(() => { db = normalize(); Object.assign(db.settings, keepW); }, true); save(); render(); toast('Dati cancellati');
   }
 };
 
@@ -1248,8 +1298,9 @@ document.addEventListener('input', e => {
     // Tempo scritto a mano: diventa il totale (se il cronometro gira, riparte da qui)
     const j = getJob(S.jobId); if (!j) return;
     const v = Math.max(0, num($('#tH').value) * 60 + num($('#tM').value));
-    if (isMulti(j)) { (j.days = j.days || {})[today()] = Object.assign(j.days[today()] || { note: '' }, { min: v }); } else j.minutes = v;
-    if (j.timerStart) j.timerStart = Date.now();
+    setMyMin(j, v); // solo le proprie ore
+    if ((j.timers || {})[me().id]) j.timers[me().id] = Date.now();
+    if (soloTeam() && j.timerStart) j.timerStart = Date.now();
     save();
     document.querySelectorAll(`[data-timer="${j.id}"]`).forEach(el => { el.textContent = fmtMin(jobMinutes(j)); });
   }
@@ -1260,14 +1311,16 @@ $('#importFile').addEventListener('change', async e => {
   try {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.jobs)) throw new Error('formato');
-    const colls = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico'];
+    const colls = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico', 'trash'];
     if (!colls.every(c => d[c] == null || (Array.isArray(d[c]) && recSafe(d[c]))) || !recSafe(d.settings || {})) {
       alert('Questo file di backup è stato modificato o è rovinato: per sicurezza non lo ripristino.'); return;
     }
-    if (!confirm(`Ripristinare il backup? (${d.jobs.length} lavori, ${(d.materials || []).length} materiali). I dati attuali verranno sostituiti${typeof syncOn === 'function' && syncOn() ? ', anche nell\'account e sugli altri dispositivi' : ''}.`)) return;
+    if (!confirm(`Ripristinare il backup? (${d.jobs.length} lavori, ${(d.materials || []).length} materiali). I dati attuali verranno sostituiti (quelli che non sono nel backup restano nel cestino)${typeof syncOn === 'function' && syncOn() ? ', anche nell\'account e sugli altri dispositivi' : ''}.`)) return;
     for (const [k, v] of Object.entries(d.attData || {})) { if (!attSafe(k, v)) continue; try { await idbSet('att:' + k, v); } catch (e) {} } // le pagine web non entrano
+    const teamR = typeof syncOn === 'function' && syncOn() ? db.settings.team : null; // la squadra di adesso: chi è entrato dopo il backup non deve perdere l'accesso
     const keepR = { trade: db.settings.trade, trialStart: db.settings.trialStart, hideInstall: db.settings.hideInstall };
-    db = normalize(d);
+    withTrash(() => { db = normalize(d); }, true); // quello che non c'è nel backup resta nel cestino
+    if (teamR) db.settings.team = teamR;
     if (keepR.trade) db.settings.trade = keepR.trade;
     db.settings.trialStart = keepR.trialStart; db.settings.hideInstall = keepR.hideInstall;
     save(); render(); toast('Backup ripristinato');

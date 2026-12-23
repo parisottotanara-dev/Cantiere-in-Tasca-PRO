@@ -210,7 +210,7 @@ function fillFromJob(f, j, b) {
     f.from.value = from; f.date.value = t < from ? from : t > j.end ? j.end : t;
     f.esito.value = f.date.value >= j.end ? 'Lavoro completato' : 'Da completare';
   } else if (j.date) f.date.value = j.date;
-  if (j.time && !isMulti(j)) { f.start.value = j.time; if (j.minutes) f.end.value = addMin(j.time, Math.round(jobMinutes(j))); }
+  if (j.time && !isMulti(j)) { f.start.value = j.time; if (jobSpan(j)) f.end.value = addMin(j.time, Math.round(jobSpan(j))); }
   if (!f.richiesta.value) f.richiesta.value = j.title || '';
   if (num(j.amount)) { f.amount.value = numIn(num(j.amount)); }
   if (j.paid && j.payMethod) f.pay.value = j.payMethod;
@@ -277,7 +277,7 @@ function bollaForm(b, jobId) {
       const j = b.jobId && getJob(b.jobId);
       if (j) { // il lavoro collegato prende numero della bolla, tempo e stato
         j.bolla = b.number;
-        if (!isMulti(j) && !j.minutes && bollaMin(b)) j.minutes = bollaMin(b);
+        if (!isMulti(j) && !jobMinutes(j) && bollaMin(b)) j.minutes = bollaMin(b);
         if (b.esito === 'Lavoro completato' && j.status === 'programmato') j.status = 'completato';
         save();
       }
@@ -285,7 +285,7 @@ function bollaForm(b, jobId) {
       if (isNew && !j) setTimeout(() => offerJobFromBolla(b), 300);
     },
     delTitle: 'Eliminare questa bolla?',
-    delMsg: () => `Bolla n. ${b.number}${b.client ? ' di ' + b.client : ''}, con le firme. Non si potrà più recuperare.`,
+    delMsg: () => `Bolla n. ${b.number}${b.client ? ' di ' + b.client : ''}, con le firme. ${TRASH_MSG}`,
     init: f => {
       clientPicker(f, b);
       // numero doppio: avviso subito sotto il campo
@@ -479,9 +479,8 @@ Object.assign(A, {
   downloadBolla: async id => { const b = getBolla(id); if (!b) return; if (bollaDup(b)) { alert(`Numero doppio: esiste già un'altra bolla n. ${b.number}. Cambialo prima di scaricarla.`); return; } const blob = await makeBollaPdf(b); if (blob) downloadBlob(blob, bollaFileName(b)); },
   delBolla: async id => {
     const b = getBolla(id); if (!b) return;
-    if (!(await askConfirm('Eliminare questa bolla?', `Bolla n. ${b.number}${b.client ? ' di ' + b.client : ''}, con le firme. Non si potrà più recuperare.`))) return;
-    if (typeof phDropAll === 'function' && !(b.jobId && getJob(b.jobId))) phDropAll(b); // le foto di una bolla con lavoro restano nel lavoro
-    db.bolle = db.bolle.filter(x => x !== b); save(); A.back(); toast('Bolla eliminata');
+    if (!(await askConfirm('Eliminare questa bolla?', `Bolla n. ${b.number}${b.client ? ' di ' + b.client : ''}, con le firme. ${TRASH_MSG}`))) return;
+    withTrash(() => { db.bolle = db.bolle.filter(x => x !== b); }); save(); A.back(); toast('Bolla eliminata');
   },
   jobFromBolla: id => {
     const b = getBolla(id); if (!b) return;

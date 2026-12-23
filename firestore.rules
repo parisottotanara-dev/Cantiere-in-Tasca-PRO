@@ -35,6 +35,9 @@ service cloud.firestore {
                                         all'impresa: diventa l'id dell'impresa (companies/{cid}).
                                         Campo facoltativo attiva: false = impresa sospesa (i dati restano).
                                         Li può creare e sospendere anche dall'app chi è in proprietari/{uid}.
+       passaggi/{code}                  cambio del titolare (account perso, impresa ceduta): lo crea SOLO il proprietario
+                                        dell'app; chi apre il link diventa titolare. Vale una volta, 48 ore. Resta
+                                        scritto chi lo ha usato e quando: { cid, nome, exp, usato, da, email }
        proprietari/{uid}                il proprietario dell'app (chi vende la PRO): lo crea SOLO lui dalla console,
                                         una volta. Nell'app vede "Imprese clienti e codici". */
 
@@ -106,7 +109,8 @@ service cloud.firestore {
         || (k == 'bolle' && ok && ge(cid, 'bolle', 2) && (!del || ge(cid, 'bolle', 3)))
         || (k == 'bolle_p' && ok && ge(cid, 'prezzi', 1) && ge(cid, 'bolle', 2))
         || (k == 'quotes' && ge(cid, 'preventivi', 2) && (!del || ge(cid, 'preventivi', 3)))
-        || (k == 'fatture' && ge(cid, 'fatture', 2))
+        // una fattura emessa la può cambiare solo il titolare
+        || (k == 'fatture' && ge(cid, 'fatture', 2) && (resource == null || isOwner(cid) || !resource.data.j.matches('(?s).*"status":"emessa".*')))
         || (k == 'moves' && ge(cid, 'conti', 2))
         || (k == 'manut' && ge(cid, 'manut', 2))
         || (k == 'dico' && ge(cid, 'dico', 2));
@@ -123,6 +127,17 @@ service cloud.firestore {
       allow update: if isOwner(cid) && enabled(cid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 200;
+      // nuovo titolare: solo con un codice del proprietario dell'app, usato in questo stesso invio
+      allow update: if signed() && enabled(cid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner', 'pass'])
+        && request.resource.data.owner == request.auth.uid
+        && passing(cid, request.resource.data.pass);
+      function passing(cid, code) {
+        let p = /databases/$(database)/documents/passaggi/$(code);
+        let old = get(p).data;
+        return code is string && code.size() >= 20 && old.cid == cid && !('usato' in old)
+          && getAfter(p).data.usato == request.time && getAfter(p).data.da == request.auth.uid;
+      }
       allow delete: if false;
 
       // ----- Le persone -----
@@ -132,6 +147,9 @@ service cloud.firestore {
         // il titolare aggiunge, cambia i permessi, sospende o toglie le persone (non sé stesso)
         allow update, delete: if isOwner(cid) && uid != request.auth.uid
           && (request.method == 'delete' || validMember(uid));
+        // chi diventa titolare (vedi passaggi) aggiorna la sua scheda, se era già in squadra
+        allow update: if signed() && uid == request.auth.uid && validMember(uid) && request.resource.data.mid == 'titolare'
+          && getAfter(/databases/$(database)/documents/companies/$(cid)).data.owner == uid;
         allow create: if signed() && enabled(cid) && validMember(uid) && (
           // il titolare registra sé stesso (anche nello stesso invio che crea l'impresa)
           (uid == request.auth.uid
@@ -189,7 +207,8 @@ service cloud.firestore {
         // si legge solo conoscendo il nome (che sta nelle schede che uno può vedere); l'elenco solo il titolare
         allow get: if active(cid);
         allow list: if isOwner(cid);
-        allow create, update: if active(cid)
+        // una foto già caricata la può sostituire solo chi l'ha messa
+        allow create, update: if active(cid) && (resource == null || resource.data.by == request.auth.uid)
           && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
           && request.resource.data.keys().hasOnly(['d', 'n', 'i', 'by'])
           && request.resource.data.d is string && request.resource.data.d.size() <= 700000
@@ -225,6 +244,23 @@ service cloud.firestore {
         && request.resource.data.nome is string && request.resource.data.nome.size() <= 200
         && (!('attiva' in request.resource.data) || request.resource.data.attiva is bool);
       allow delete: if false;
+    }
+
+    // Cambio del titolare: il codice lo crea e lo ritira solo il proprietario dell'app; usato una volta, resta come ricevuta
+    match /passaggi/{code} {
+      allow get: if signed() && code.size() >= 20;
+      allow list: if appOwner();
+      allow create: if appOwner() && code.matches('^[A-Za-z0-9]{20,64}$')
+        && request.resource.data.keys().hasOnly(['cid', 'nome', 'exp'])
+        && request.resource.data.cid is string && enabled(request.resource.data.cid)
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 200
+        && request.resource.data.exp is timestamp && request.resource.data.exp <= request.time + duration.value(49, 'h');
+      allow update: if signed() && !('usato' in resource.data) && request.time < resource.data.exp
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usato', 'da', 'email'])
+        && request.resource.data.usato == request.time && request.resource.data.da == request.auth.uid
+        && request.resource.data.email == request.auth.token.get('email', '')
+        && getAfter(/databases/$(database)/documents/companies/$(resource.data.cid)).data.owner == request.auth.uid;
+      allow delete: if appOwner() && !('usato' in resource.data);
     }
 
     // Per trovare la propria impresa all'accesso
