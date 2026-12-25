@@ -85,6 +85,7 @@ function normalize(d) {
     todo: Array.isArray(d.todo) ? d.todo : [],
     bolle: Array.isArray(d.bolle) ? d.bolle : [],
     fatture: Array.isArray(d.fatture) ? d.fatture : [],
+    cons: Array.isArray(d.cons) ? d.cons : [], // chi ha messo o tolto la spunta della conservazione (fatture.js)
     materials: Array.isArray(d.materials) ? d.materials : [],
     moves: Array.isArray(d.moves) ? d.moves : [],
     manut: Array.isArray(d.manut) ? d.manut : [],
@@ -1358,7 +1359,7 @@ $('#importFile').addEventListener('change', async e => {
   try {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.jobs)) throw new Error('formato');
-    const colls = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico', 'trash'];
+    const colls = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'cons', 'materials', 'moves', 'manut', 'dico', 'trash'];
     if (!colls.every(c => d[c] == null || (Array.isArray(d[c]) && recSafe(d[c]))) || !recSafe(d.settings || {})) {
       alert('Questo file di backup è stato modificato o è rovinato: per sicurezza non lo ripristino.'); return;
     }

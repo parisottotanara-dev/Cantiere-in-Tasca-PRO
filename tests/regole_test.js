@@ -187,6 +187,17 @@ const LV = {
   await t('l\'amministrazione la segna emessa', assertSucceeds(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('emessa'))));
   await t('emessa: l\'amministrazione non la cambia più', assertFails(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('bozza'))));
   await t('emessa: l\'amministrazione non la elimina', assertFails(setDoc(doc(amm, 'companies', C, 'fatture/f9'), fatt('emessa', true))));
+  const sp = (mid, x = {}, by = 'uAmm', del) => item(Object.assign({ at: 1766680000000, id: 's1', inv: 'f9', mid, on: true, who: 'Giulia "Giù"' }, x), ['*'], by, del), cons = (d, id) => doc(d, 'companies', C, 'cons', id);
+  await t('spunta conservazione: l\'amministrazione la mette a suo nome', assertSucceeds(setDoc(cons(amm, 's1'), sp('amm'))));
+  await t('spunta: rimandarla uguale non è un errore', assertSucceeds(setDoc(cons(amm, 's1'), sp('amm'))));
+  await t('spunta: non a nome di un altro', assertFails(setDoc(cons(amm, 's2'), sp('titolare'))));
+  await t('spunta: nemmeno con il nome ripetuto o nascosto', assertFails(setDoc(cons(amm, 's2'), sp('titolare', { who: 'x","mid":"amm' }))));
+  await t('spunta: chi l\'ha messa non la cambia', assertFails(setDoc(cons(amm, 's1'), sp('amm', { on: false }))));
+  await t('spunta: chi l\'ha messa non la cancella', assertFails(setDoc(cons(amm, 's1'), sp('amm', {}, 'uAmm', true))));
+  await t('spunta tolta: è una riga nuova', assertSucceeds(setDoc(cons(amm, 's3'), sp('amm', { id: 's3', on: false }))));
+  await t('spunta: responsabile e operaio non la mettono', Promise.all([assertFails(setDoc(cons(capo, 's4'), sp('capo', {}, 'uCapo'))), assertFails(setDoc(cons(op, 's4'), sp('op1', {}, 'uOp')))]));
+  await t('spunta: responsabile non la legge', assertFails(getDoc(cons(capo, 's1'))));
+  await t('spunta: il titolare la mette e la legge', Promise.all([assertSucceeds(setDoc(cons(boss, 's5'), sp('titolare', { id: 's5' }, 'uBoss'))), assertSucceeds(getDoc(cons(boss, 's1')))]));
   await t('emessa: il titolare può', assertSucceeds(setDoc(doc(boss, 'companies', C, 'fatture/f9'), fatt('emessa'))));
   {
     const P = 'PassaggioSegreto123456789', pd = (cid, h = 48) => ({ cid, nome: 'Edil Rossi', exp: Timestamp.fromMillis(Date.now() + h * 36e5) });

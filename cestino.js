@@ -9,9 +9,9 @@
      anche quello che ha eliminato un altro. La scheda esce da db.trash appena il segnaposto è arrivato online.
    - Dopo 30 giorni, o con "Svuota il cestino", il contenuto e le foto si cancellano davvero. */
 const TRASH_DAYS = 30;
-const TRASH_KINDS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico'];
+const TRASH_KINDS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico', 'cons'];
 const TRASH_REFS = [['bolle', 'jobId', 'jobs'], ['jobs', 'quoteId', 'quotes'], ['jobs', 'manutId', 'manut'], ['todo', 'matId', 'materials']];
-const TRASH_NAME = { jobs: 'Lavoro', quotes: 'Preventivo', todo: 'Da ordinare', bolle: 'Bolla', fatture: 'Fattura', materials: 'Materiale', moves: 'Movimento', manut: 'Manutenzione', dico: 'Dichiarazione' };
+const TRASH_NAME = { jobs: 'Lavoro', quotes: 'Preventivo', todo: 'Da ordinare', bolle: 'Bolla', fatture: 'Fattura', materials: 'Materiale', moves: 'Movimento', manut: 'Manutenzione', dico: 'Dichiarazione', cons: 'Verifica conservazione' };
 const TRASH_MSG = `Resta nel cestino per ${TRASH_DAYS} giorni: il titolare lo può recuperare da Riepilogo.`;
 const trashOld = at => Date.now() - (at || 0) > TRASH_DAYS * 864e5;
 

@@ -121,6 +121,15 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   ok('amministrazione: la segna emessa', await until(T, () => getInv('fb').status === 'emessa' && getInv('fb').log.some(l => /Emessa/.test(l.t))));
   const dir = await G.evaluate(async () => { try { await coDoc('fatture/fb').set({ j: '{"id":"fb"}', ts: firebase.firestore.FieldValue.serverTimestamp(), del: false, crew: ['*'], by: SY.st.by['fatture/fb'] }); return 'scritto'; } catch (e) { return e.code; } });
   ok('emessa: il database rifiuta l\'amministrazione', dir === 'permission-denied', dir);
+  await G.evaluate(() => A.openInv('fb')); await G.click('[data-a=invCons]'); const dom = await G.locator('.ask').innerText();
+  ok('conservazione: chiede conferma con il nome', /Giulia/.test(dom), dom); await yes(G); await sync(G);
+  ok('conservazione: l\'amministrazione la spunta anche se emessa, il titolare la vede', await until(T, () => invConsOk(getInv('fb')) && invConsLog(getInv('fb')).length === 1));
+  await T.evaluate(() => A.openInv('fb')); ok('conservazione: c\'è scritto chi e quando', /Spunta messa da Giulia/.test(await main(T)) && await T.locator('[data-a=invCons]').isChecked());
+  await T.click('[data-a=invCons]'); await T.locator('.ask [data-no]').click(); await wait(300); ok('conservazione: annullando non cambia niente', await T.evaluate(() => invConsLog(getInv('fb')).length === 1) && await T.locator('[data-a=invCons]').isChecked());
+  await T.click('[data-a=invCons]'); await yes(T); await sync(T); await G.evaluate(() => A.openInv('fb'));
+  ok('conservazione: tolta dal titolare, restano scritti tutti e due', await until(G, () => !invConsOk(getInv('fb')) && /Spunta tolta da/.test(document.querySelector('#main').innerText) && /Spunta messa da Giulia/.test(document.querySelector('#main').innerText)));
+  if (process.env.FOTO) { await G.locator('.cons-log').scrollIntoViewIfNeeded(); await G.locator('.card', { has: G.locator('.cons-log') }).screenshot({ path: process.env.FOTO + '/conservazione.png' }); }
+  ok('conservazione: la fattura emessa non è stata toccata', await G.evaluate(() => !syChanges().length && SY.status !== 'error' && getInv('fb').status === 'emessa'));
   await G.evaluate(() => { getInv('fb').causale = 'cambiata'; save(); syPush(); }); await wait(1500);
   ok('emessa: niente invii bloccati né errori', await G.evaluate(() => SY.status !== 'error' && !syChanges().length));
 

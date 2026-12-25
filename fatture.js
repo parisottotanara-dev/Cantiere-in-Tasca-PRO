@@ -37,6 +37,19 @@ function invDupBanner() {
   return n.length ? `<div class="hint inv-dup" style="background:var(--red-soft)"><b style="color:var(--red)">Fatture con lo stesso numero: ${esc(n.join(', '))}.</b> Correggi quella non ancora inviata prima di mandarla al commercialista.
     <button class="btn full" data-a="invDupShow" style="margin-top:8px">Vai alle fatture</button></div>` : '';
 }
+/* ---------- Spunta "conservazione a norma" ----------
+   La mettono il titolare e chi crea le fatture, anche su una fattura emessa. Ogni spunta messa o tolta è una scheda a parte in
+   db.cons = [{ id, inv, on, at, mid, who }]: si aggiungono e basta, e il database controlla che mid sia davvero chi scrive.
+   Vale l'ultima. f.conservata = spunta di prima della v23, senza nome. */
+const invConsLog = f => (db.cons || []).filter(x => x.inv === f.id).sort((a, b) => a.at - b.at);
+const invConsOk = f => { const l = invConsLog(f); return l.length ? !!l[l.length - 1].on : !!f.conservata; };
+/** Il nome di oggi della persona; per il titolare (che può cambiare) e per chi non è più in squadra, quello di allora */
+const invConsWho = x => { const m = x.mid !== BOSS && member(x.mid); return (m && m.name) || x.who || 'Persona non più in squadra'; };
+function invConsHtml(f) {
+  const l = invConsLog(f).reverse(), when = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `${l.length ? `<div class="cons-log" style="margin-top:8px">${l.map(x => `<div class="kv small"><span>${x.on ? '✓ Spunta messa da' : '✕ Spunta tolta da'} <b>${esc(invConsWho(x))}</b></span><span class="muted">${esc(when(x.at))}</span></div>`).join('')}</div>` : ''}
+    ${f.conservata ? '<p class="muted small" style="margin:6px 0 0">Una prima spunta era stata messa quando l\'app non registrava ancora il nome.</p>' : ''}`;
+}
 /** Una fattura emessa la può toccare solo il titolare (lo stesso vale nel database) */
 const invFrozen = f => f.status === 'emessa' && !isBoss();
 const invLabel = f => f.num ? `${f.num}/${invYear(f)}` : 'Bozza';
@@ -323,7 +336,7 @@ function viewInv(f) {
     html: `<div class="card jh">
       <div class="muted small">${invKind(f)} ${f.num ? 'n. ' + esc(invLabel(f)) : '(il numero si assegna alla generazione)'} · ${esc(fmtDateLong(f.date))}</div>
       <h2 style="margin-top:4px">${esc(invClientName(f) || 'Cliente da completare')}</h2>
-      <div style="margin-top:6px"><span class="chip ${col}">${lab}</span>${f.conservata ? ' <span class="chip green">Conservazione verificata</span>' : ''}</div>
+      <div style="margin-top:6px"><span class="chip ${col}">${lab}</span>${invConsOk(f) ? ' <span class="chip green">Conservazione verificata</span>' : ''}</div>
       <div class="steps">${steps.map((s, i) => `<span class="${i <= cur ? 'on' : ''}">${INV_STATI[s][0]}</span>`).join('')}</div>
       ${f.dirty && ['generata', 'scaricata'].includes(f.status) ? '<div class="hint" style="background:var(--amber-soft);margin-top:10px">Hai modificato la fattura dopo averla generata: rigenerala e riscarica i file (il numero resta lo stesso).</div>' : ''}
       ${invDups(f).length ? `<div class="hint" style="background:var(--red-soft);margin-top:10px"><b style="color:var(--red)">Numero doppio:</b> anche un'altra fattura (${esc(invDups(f).map(x => invClientName(x) || 'senza cliente').join(', '))}) ha il n. ${esc(invLabel(f))}. ${locked(f) ? 'Questa è già stata inviata: cambia il numero dell\'altra, o chiedi al commercialista.' : `Tocca Modifica e metti il n. ${nextInvNum(invYear(f), f)}, poi rigenera la fattura.`}</div>` : ''}
@@ -365,7 +378,7 @@ function viewInv(f) {
       ${!locked(f) ? `<label class="item" style="color:var(--accent);font-weight:600;justify-content:center;margin:0">+ Aggiungi allegato (foto, documenti)<input type="file" multiple hidden data-att="${f.id}"></label>` : ''}</div>
     <div class="card"><h3>Conservazione</h3>
       <p class="small" style="margin:0 0 8px">L'archivio di questa app <b>non è la conservazione digitale a norma</b>. Il file XML fiscalmente valido va conservato a norma: con il servizio gratuito «Fatture e Corrispettivi» dell'Agenzia delle Entrate (aderendo al servizio di conservazione) oppure tramite il commercialista o l'intermediario.</p>
-      <label class="check"><input type="checkbox" data-a="invCons" data-id="${f.id}" ${f.conservata ? 'checked' : ''}> Ho verificato che la fattura è in conservazione a norma</label></div>
+      <label class="check"><input type="checkbox" data-a="invCons" data-id="${f.id}" ${invConsOk(f) ? 'checked' : ''}> Ho verificato che la fattura è in conservazione a norma</label>${invConsHtml(f)}</div>
     ${b ? `<button class="btn full" data-a="openBolla" data-id="${b.id}">Apri la bolla di lavoro n. ${esc(b.number)} →</button>` : ''}
     ${(f.log || []).length ? `<div class="card"><h3>Storico</h3>${f.log.slice().reverse().map(l => `<div class="kv small"><span>${esc(l.t)}</span><span class="muted">${esc(new Date(l.at).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span></div>`).join('')}</div>` : ''}
     ${f.status === 'bozza' || (['generata', 'scaricata'].includes(f.status) && !db.fatture.some(x => x !== f && x.num && invYear(x) === invYear(f) && +x.num > +f.num)) ? `<button class="btn danger full" data-a="delInv" data-id="${f.id}">Elimina ${f.status === 'bozza' ? 'bozza' : 'fattura'}</button>` : ''}`
@@ -578,7 +591,13 @@ Object.assign(A, {
       ref: { num: invLabel(f), date: f.date }, refs: [], rateId: '', causale: `Storno fattura n. ${invLabel(f)} del ${fmtD(f.date)}`, log: [{ t: `Nota di credito della fattura n. ${invLabel(f)}`, at: Date.now() }] })));
     db.fatture.push(nc); save(); A.openInv(nc.id);
   },
-  invCons: id => { const f = getInv(id); if (!f) return; if (invFrozen(f)) return toast('Fattura emessa: la può cambiare solo il titolare'); f.conservata = !f.conservata; logInv(f, f.conservata ? 'Conservazione a norma verificata' : 'Conservazione: verifica tolta'); save(); render(); },
+  invCons: async id => {
+    const f = getInv(id); if (!f) return;
+    const on = !invConsOk(f), m = me(), si = await askConfirm(on ? 'Conservazione verificata?' : 'Togliere la spunta?',
+      `Nella fattura resterà scritto che ${on ? 'l\'ha confermata' : 'l\'ha tolta'} ${m.name}, con data e ora.`, on ? 'Sì, ho verificato' : 'Togli la spunta', 'Annulla');
+    if (si && getInv(id)) { (db.cons = db.cons || []).push({ id: uid(), inv: id, on, at: Date.now(), mid: m.id, who: m.name || '' }); save(); }
+    render();
+  },
   invAttDel: v => { const [id, i] = v.split(':'); const f = getInv(id); if (!f || locked(f)) return; const a = f.att.splice(+i, 1)[0]; if (a && a.id) idbDel('att:' + a.id).catch(() => {}); save(); render(); },
   delInv: async id => {
     const f = getInv(id); if (!f) return;

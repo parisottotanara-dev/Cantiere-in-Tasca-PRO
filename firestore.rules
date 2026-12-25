@@ -88,7 +88,7 @@ service cloud.firestore {
         || (k == 'bolle' && ge(cid, 'bolle', 1) && linkedTo(cid, d))
         || (k == 'bolle_p' && ge(cid, 'bolle', 1) && ge(cid, 'prezzi', 1) && linkedTo(cid, d))
         || (k == 'quotes' && ge(cid, 'preventivi', 1))
-        || (k == 'fatture' && ge(cid, 'fatture', 1))
+        || ((k == 'fatture' || k == 'cons') && ge(cid, 'fatture', 1))
         || (k == 'moves' && ge(cid, 'conti', 1))
         || (k == 'manut' && ge(cid, 'manut', 1))
         || (k == 'dico' && ge(cid, 'dico', 1));
@@ -111,6 +111,10 @@ service cloud.firestore {
         || (k == 'quotes' && ge(cid, 'preventivi', 2) && (!del || ge(cid, 'preventivi', 3)))
         // una fattura emessa la può cambiare solo il titolare
         || (k == 'fatture' && ge(cid, 'fatture', 2) && (resource == null || isOwner(cid) || !resource.data.j.matches('(?s).*"status":"emessa".*')))
+        // spunta "conservazione a norma": si aggiunge e basta, e solo a proprio nome (mid); toglierla dall'elenco: solo il titolare
+        || (k == 'cons' && (isOwner(cid) || (ge(cid, 'fatture', 2) && !request.resource.data.del
+            && (resource == null || resource.data.j == request.resource.data.j)
+            && request.resource.data.j.matches('^\\{"at":[0-9]{13},"id":"[A-Za-z0-9_-]{1,64}","inv":"[A-Za-z0-9_-]{1,64}","mid":"' + meData(cid).mid + '","on":(true|false),"who":"([^"\\\\]|\\\\.)*"\\}$'))))
         || (k == 'moves' && ge(cid, 'conti', 2))
         || (k == 'manut' && ge(cid, 'manut', 2))
         || (k == 'dico' && ge(cid, 'dico', 2));

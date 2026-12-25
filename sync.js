@@ -25,7 +25,7 @@
      (le parti diverse, per esempio prezzi e ore, restano separate).
    - Una scheda eliminata diventa un "segnaposto eliminato" online, così sparisce anche altrove. */
 
-const SYNC_COLLS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico'];
+const SYNC_COLLS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico', 'cons'];
 /** Campi tenuti in documenti a parte: c = dati del cliente, p = prezzi e pagamenti */
 const CO_SPLIT = {
   jobs: { c: ['client', 'phone'], p: ['amount', 'paid', 'paidDate', 'payMethod', 'rate'] },
@@ -113,7 +113,7 @@ function coCanRead(sub) {
     case 'bolle': return can('bolle');
     case 'bolle_p': return can('bolle') && can('prezzi');
     case 'quotes': return can('preventivi');
-    case 'fatture': return can('fatture');
+    case 'fatture': case 'cons': return can('fatture');
     case 'moves': return can('conti');
     case 'manut': return can('manut');
     case 'dico': return can('dico');
@@ -133,6 +133,7 @@ function coCanWrite(sub, del) {
     case 'bolle_p': return can('prezzi') && can('bolle', 2);
     case 'quotes': return can('preventivi', 2) && (!del || can('preventivi', 3));
     case 'fatture': return can('fatture', 2);
+    case 'cons': return can('fatture', 2) && !del; // le spunte si aggiungono e basta: le toglie solo il titolare
     case 'moves': return can('conti', 2);
     case 'manut': return can('manut', 2);
     case 'dico': return can('dico', 2);
@@ -869,7 +870,7 @@ function syListen() {
       if (isFirst && !inc) st.full[key] = now;
       coApply(sub, snap, isFirst, inc);
       done(sub);
-    }, fail));
+    }, e => sub === 'cons' && /permission-denied/.test((e && e.code) || '') ? done(sub) : fail(e))); // regole del database di prima della v23: il resto funziona lo stesso
   });
   let at = 0;
   const next = () => { if (at < todo.length && live()) todo[at++](); };
