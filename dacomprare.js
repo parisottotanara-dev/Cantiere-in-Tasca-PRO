@@ -32,9 +32,11 @@ function quickAdd(jobId) {
     <button class="btn solid" data-a="todoQuick" data-id="${jobId || ''}">Aggiungi</button></div>`;
 }
 /** Elenco in Materiali → Da comprare, diviso per lavoro */
+/** Le note da ordinare che questa persona può vedere */
+const todoSeen = () => can('vede') ? db.todo.slice() : db.todo.filter(t => !t.jobId || seeJob(getJob(t.jobId)));
 function todoList() {
   const q = (S.mq || '').trim().toLowerCase();
-  let list = can('vede') ? db.todo.slice() : db.todo.filter(t => !t.jobId || seeJob(getJob(t.jobId)));
+  let list = todoSeen();
   if (q) list = list.filter(t => [t.text, t.brand, t.notes, (getJob(t.jobId) || {}).title].join(' ').toLowerCase().includes(q));
   const open = list.filter(t => !t.done).sort(byTodoOrd), done = list.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const groups = new Map();

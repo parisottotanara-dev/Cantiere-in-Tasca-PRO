@@ -2,7 +2,7 @@
 'use strict';
 /* =====================================================================
    PREVENTIVI
-   - si creano dal "+" (Agenda o Lavori) o da Lavori → Preventivi
+   - si creano dal "+" (Agenda o Lavori) o dal blocco Preventivi di Inizio
    - si condividono / scaricano in PDF da mandare al cliente
    - quando il cliente accetta si crea il lavoro con tutti i dati già compilati
    ===================================================================== */

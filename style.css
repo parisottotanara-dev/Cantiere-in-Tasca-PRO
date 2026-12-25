@@ -387,3 +387,18 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .tier-r{font-size:13px;margin-top:6px;line-height:1.4}
 .tier-path{font-weight:600;margin:2px 0 8px;line-height:1.5}
 .co-off{background:var(--red-soft,#fde8e8);border:1px solid var(--red)} .co-off b{color:var(--red)}
+
+/* Inizio: i 6 blocchi */
+.hb-d{margin:-4px 0 12px;color:var(--muted)}
+.hb{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-auto-rows:minmax(124px,calc((100dvh - 330px)/3))}
+.hb button{position:relative;min-width:0;min-height:124px;border-radius:20px;color:#fff;padding:15px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;font-size:15px;font-weight:500;line-height:1.25}
+.hb button:active,.hb-r:active{opacity:.8}
+.hb svg{width:40px;height:40px;stroke-width:1.8}
+.hb b{display:block;font-size:min(21px,5.4vw);font-weight:750;letter-spacing:-.01em}
+.hb em{position:absolute;top:14px;right:12px;background:#fff;color:#15171c;font-style:normal;font-size:13px;font-weight:700;border-radius:99px;padding:3px 9px}
+.hb-r{display:flex;align-items:center;gap:12px;width:100%;background:var(--card);border-radius:var(--radius);padding:0 16px;min-height:56px;margin:12px 0;font-weight:600;text-align:left}
+.hb-r span{flex:1}
+.hb-r svg{color:var(--muted);flex:none}
+body:has(#fab:not([hidden])) .hb-r{width:calc(100% - 74px)}
+.lav-seg button{font-size:13px;padding:7px 6px}
+.lav-seg svg{width:18px;height:18px}

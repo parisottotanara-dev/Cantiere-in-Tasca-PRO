@@ -25,12 +25,12 @@ const abilita = async () => { const k = 'Usc' + run + Math.random().toString(36)
   };
   const state = () => T.evaluate(() => JSON.stringify({ on: syncOn(), st: SY.status, err: SY.err, jobs: db.jobs.map(j => j.title), w: SY.waiting, ask: !!document.querySelector('.ask-wrap'), main: document.querySelector('#main') ? document.querySelector('#main').innerText.slice(0, 80) : '' }));
   const logout = async () => {
-    await T.click('.tab[data-id=riepilogo]'); await T.waitForTimeout(400);
+    await T.click('.tab[data-id=home]'); await T.click('.hb-r'); await T.waitForTimeout(400);
     await T.click('[data-a=syLogout]'); await T.waitForTimeout(400);
     await T.locator('.ask-wrap').last().locator('button', { hasText: 'Esci' }).first().click(); await T.waitForTimeout(1500);
   };
   const relogin = async () => {
-    await T.click('.tab[data-id=riepilogo]').catch(() => {}); await T.waitForTimeout(400);
+    await T.waitForTimeout(400);
     if (await T.locator('#welcome [data-trade=idraulico]').count()) await T.click('#welcome [data-trade=idraulico]');
     await loginForm(false);
   };

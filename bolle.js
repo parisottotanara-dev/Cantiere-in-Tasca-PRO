@@ -2,7 +2,7 @@
 'use strict';
 /* =====================================================================
    BOLLE DI LAVORO DIGITALI (rapporto d'intervento)
-   - si creano dal "+" (Agenda / Lavori), da Lavori → Bolle o dalla scheda di un lavoro
+   - si creano dal "+" (Agenda / Lavori), dal blocco Bolle di Inizio o dalla scheda di un lavoro
    - firma del cliente e del tecnico fatta col dito
    - PDF da inviare al cliente o scaricare
    - collegate al lavoro: il numero della bolla finisce nel lavoro
@@ -42,9 +42,11 @@ function bollaItem(b) {
       <div class="s">${esc(fmtDate(b.date, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${signed ? '<span class="chip green">Firmata</span>' : '<span class="chip amber">Da firmare</span>'}${b.esito && b.esito !== 'Lavoro completato' ? ' <span class="chip">' + esc(b.esito) + '</span>' : ''}</div></div>
     ${b.showAmount && num(b.amount) && seePrices() ? `<div class="r num">${eur(b.amount)}</div>` : ''}</button>`;
 }
+/** Le bolle che questa persona può vedere */
+const bolleSeen = () => can('vede') ? db.bolle.slice() : db.bolle.filter(b => b.jobId ? seeJob(getJob(b.jobId)) : b.by === me().id);
 function bolleList() {
   const q = (S.bq || '').trim().toLowerCase();
-  let list = can('vede') ? db.bolle.slice() : db.bolle.filter(b => b.jobId ? seeJob(getJob(b.jobId)) : b.by === me().id);
+  let list = bolleSeen();
   if (q) list = list.filter(b => [b.number, b.client, b.address, b.tipo, b.richiesta, b.eseguiti].join(' ').toLowerCase().includes(q));
   list.sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || '')) || (b.created || 0) - (a.created || 0));
   if (!list.length) return `<div class="list"><div class="empty">${db.bolle.length ? 'Nessuna bolla trovata.' : 'Nessuna bolla di lavoro ancora.<br>Tocca + per crearne una.'}</div></div>`;

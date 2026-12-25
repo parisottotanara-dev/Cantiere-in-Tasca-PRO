@@ -115,6 +115,7 @@ function actAllowed(a, id) {
   if (a === 'openJob') return seeJob(getJob(id));
   if (a === 'lavMode') return !LAV_MODE_PERM[id] || can(LAV_MODE_PERM[id]);
   if (a === 'tab') return tabAllowed(id);
+  if (a === 'homeOpen') return !!HOME_BLOCKS[id] && homeAllowed(HOME_BLOCKS[id]);
   if (a === 'moneyMode') return id === 'fatt' ? can('fatture') : can('conti');
   if (a === 'editMat') { const mt = getMat(id); return can('materiali', 2) || (can('lavori', 1) && !!mt && !!mt.jobId && seeJob(getJob(mt.jobId))); }
   if (a === 'newMat') return can('materiali', 2) || (can('lavori', 1) && (!id || seeJob(getJob(id))));
@@ -143,14 +144,14 @@ function fabAllowed() {
     if (S.lavMode === 'manut') return can('manut', 2);
     if (S.lavMode === 'dico') return can('dico', 2);
   }
-  if (S.tab === 'agenda' || S.tab === 'lavori') return can('lavori', 2) || can('preventivi', 2) || can('bolle', 2) || can('fatture', 2);
+  if (S.tab === 'home' || S.tab === 'agenda' || S.tab === 'lavori') return can('lavori', 2) || can('preventivi', 2) || can('bolle', 2) || can('fatture', 2);
   if (S.tab === 'soldi') return S.moneyMode === 'fatt' ? can('fatture', 2) : can('conti', 2);
   if (S.tab === 'materiali') return S.matMode === 'todo' ? can('materiali', 1) : can('materiali', 2);
   return false;
 }
 /** Prima di disegnare: niente pagine o schede non permesse */
 function permFix() {
-  if (!tabAllowed(S.tab)) S.tab = 'agenda';
+  if (!tabAllowed(S.tab)) S.tab = 'home';
   if (S.tab === 'lavori' && LAV_MODE_PERM[S.lavMode] && !can(LAV_MODE_PERM[S.lavMode])) S.lavMode = 'lavori';
   if (S.tab === 'soldi') { if (S.moneyMode === 'fatt' && !can('fatture')) S.moneyMode = 'mov'; if (S.moneyMode !== 'fatt' && !can('conti')) S.moneyMode = 'fatt'; }
   if (S.tab === 'materiali' && !can('materiali', 2) && !can('lavori', 1)) S.matMode = 'todo';
@@ -160,8 +161,6 @@ function permFix() {
   if (S.recap && !can('conti')) S.recap = null;
   if (S.page && !isBoss() && !/^hours(:|$)/.test(S.page)) S.page = null; // le ore del mese le aprono tutti (ore.js decide di chi)
   document.querySelectorAll('#tabs .tab').forEach(b => { b.hidden = !tabAllowed(b.dataset.id); });
-  const rt = document.querySelector('#tabs .tab[data-id="riepilogo"] span');
-  if (rt) rt.textContent = isBoss() || can('conti') ? 'Riepilogo' : 'Profilo';
 }
 
 /* ---------- Avviso "stai vedendo l'app come…" ---------- */
@@ -378,7 +377,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!(await askConfirm('Eliminare questo ruolo?', `Il ruolo "${(roleOf(id) || {}).name}" verrà eliminato.`, 'Elimina il ruolo', 'Annulla'))) return;
       const t = team(); t.roles = t.roles.filter(r => r.id !== id); save(); go({ page: 'team' });
     },
-    teamAs: id => { const m = member(id); if (!m) return; setMe(id); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'agenda' }); render(); toTop(); toast('Ora vedi l\'app come ' + m.name); },
+    teamAs: id => { const m = member(id); if (!m) return; setMe(id); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'home' }); render(); toTop(); toast('Ora vedi l\'app come ' + m.name); },
     teamAsBoss: () => { const back = me().id; setMe(null); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'riepilogo', page: 'member:' + back }); render(); toTop(); }
   });
 });

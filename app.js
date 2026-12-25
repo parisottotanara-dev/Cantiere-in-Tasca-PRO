@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -333,7 +333,7 @@ function stats(from, to) {
 /* ================= Stato interfaccia ================= */
 const N = new Date();
 const S = {
-  tab: 'agenda', jobId: null, quoteId: null, lavMode: 'lavori', qq: '', qf: 'tutti',
+  tab: 'home', jobId: null, quoteId: null, lavMode: 'lavori', qq: '', qf: 'tutti',
   cy: N.getFullYear(), cm: N.getMonth(), day: today(),
   filter: 'tutti', q: '',
   my: N.getFullYear(), mm: N.getMonth(),
@@ -400,6 +400,15 @@ function monthNav(label, prev, next, todayAct) {
 }
 
 /* ================= Viste ================= */
+/** Consiglio di installare l'app (in Inizio e in Agenda) */
+function installHint() {
+  const hideBtn = '<button class="link small" data-a="hideInstall" style="font-size:14px">Ok, nascondi</button>';
+  return isStandalone() || db.settings.hideInstall ? ''
+    : isIOS ? `<div class="hint"><b>Installa l'app:</b> in Safari tocca <b>Condividi</b> (il quadrato con la freccia) e poi <b>"Aggiungi alla schermata Home"</b>. ${hideBtn}</div>`
+    : installEv ? `<div class="hint"><b>Installa l'app</b> ${isAndroid ? 'sul telefono: avrai l\'icona sulla schermata Home' : 'sul computer: si apre in una finestra sua, come un programma'}.
+        <button class="btn solid full" data-a="installApp" style="margin:8px 0 4px">${ICON.download} Installa</button>${hideBtn}</div>`
+    : isAndroid ? `<div class="hint"><b>Installa l'app:</b> in Chrome tocca il menu <b>⋮</b> in alto a destra e poi <b>"Installa app"</b> (o "Aggiungi a schermata Home"). ${hideBtn}</div>` : '';
+}
 function viewAgenda() {
   const y = S.cy, m = S.cm, t = today();
   const off = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -418,15 +427,9 @@ function viewAgenda() {
   const dayJobs = myJobs().filter(j => jobOnDay(j, S.day)).sort(byDateTime);
   const dayRates = rd.filter(x => x.r.due === S.day);
   const upcoming = myJobs().filter(j => j.status === 'programmato' && j.date >= t && !jobOnDay(j, S.day)).sort(byDateTime).slice(0, 6);
-  const hideBtn = '<button class="link small" data-a="hideInstall" style="font-size:14px">Ok, nascondi</button>';
-  const installHint = isStandalone() || db.settings.hideInstall ? ''
-    : isIOS ? `<div class="hint"><b>Installa l'app:</b> in Safari tocca <b>Condividi</b> (il quadrato con la freccia) e poi <b>"Aggiungi alla schermata Home"</b>. ${hideBtn}</div>`
-    : installEv ? `<div class="hint"><b>Installa l'app</b> ${isAndroid ? 'sul telefono: avrai l\'icona sulla schermata Home' : 'sul computer: si apre in una finestra sua, come un programma'}.
-        <button class="btn solid full" data-a="installApp" style="margin:8px 0 4px">${ICON.download} Installa</button>${hideBtn}</div>`
-    : isAndroid ? `<div class="hint"><b>Installa l'app:</b> in Chrome tocca il menu <b>⋮</b> in alto a destra e poi <b>"Installa app"</b> (o "Aggiungi a schermata Home"). ${hideBtn}</div>` : '';
   return {
     title: 'Agenda',
-    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${typeof invDupBanner === 'function' ? invDupBanner() : ''}${installHint}
+    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${typeof invDupBanner === 'function' ? invDupBanner() : ''}${installHint()}
     <div class="card">${monthNav(`${MONTHS[m]} ${y}`, 'calPrev', 'calNext', 'calToday')}<div class="cal">${cells}</div></div>
     <div class="sec">${esc(fmtDateLong(S.day))}</div>
     <div class="list">${dayJobs.map(j => jobItem(j, false)).join('')}${dayRates.map(x => rateDueItem(x)).join('')}${dayJobs.length || dayRates.length ? '' : `<div class="empty">Nessun impegno.${can('lavori', 2) ? '<br><button class="btn full" data-a="newJob">+ Aggiungi impegno</button>' : ''}</div>`}</div>
@@ -464,14 +467,14 @@ function viewLavori() {
   const unpaid = myJobs().filter(isUnpaid);
   const f = [['tutti', 'Tutti'], ['programmati', 'Programmati'], ['completati', 'Completati'], ...(can('conti') ? [['incassare', `Da incassare${unpaid.length ? ' (' + unpaid.length + ')' : ''}`]] : []), ['importanti', '★ Importanti']];
   if (S.filter === 'incassare' && !can('conti')) S.filter = 'tutti';
-  const sw = `<div class="seg big-seg">${can('preventivi') ? `<button class="${S.lavMode === 'preventivi' ? 'on' : ''}" data-a="lavMode" data-id="preventivi">${ICON.doc} Preventivi</button>` : ''}
-    <button class="${!['preventivi', 'bolle', 'manut', 'dico'].includes(S.lavMode) || (S.lavMode === 'dico' && !(typeof dicoOn === 'function' && dicoOn())) ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
-    ${can('bolle') ? `<button class="${S.lavMode === 'bolle' ? 'on' : ''}" data-a="lavMode" data-id="bolle">📄 Bolle</button>` : ''}</div>
-    ${typeof viewManut === 'function' && (can('manut') || (can('dico') && typeof dicoOn === 'function' && dicoOn())) ? `<div class="seg big-seg mn-seg">${can('manut') ? `<button class="${S.lavMode === 'manut' ? 'on' : ''}" data-a="lavMode" data-id="manut">🔁 ${typeof dicoOn === 'function' && dicoOn() ? 'Manutenzioni' : 'Manutenzioni periodiche'}${mnDue().length ? ` <span class="badge">${mnDue().length}</span>` : ''}</button>` : ''}${typeof dicoSegBtn === 'function' && can('dico') ? dicoSegBtn() : ''}</div>` : ''}`;
-  if (S.lavMode === 'preventivi') return { title: 'Lavori', html: sw + viewQuotes() };
+  // Preventivi e Bolle si aprono dai loro blocchi (Inizio): qui restano Lavori, Manutenzioni e Dichiarazioni
+  const hasMn = typeof viewManut === 'function' && can('manut'), hasDc = typeof dicoOn === 'function' && dicoOn() && can('dico');
+  const sw = hasMn || hasDc ? `<div class="seg big-seg lav-seg"><button class="${!['preventivi', 'bolle', 'manut', 'dico'].includes(S.lavMode) || (S.lavMode === 'dico' && !hasDc) ? 'on' : ''}" data-a="lavMode" data-id="lavori">${ICON.calendar} Lavori</button>
+    ${hasMn ? `<button class="${S.lavMode === 'manut' ? 'on' : ''}" data-a="lavMode" data-id="manut">🔁 Manutenzioni${mnDue().length ? ` <span class="badge">${mnDue().length}</span>` : ''}</button>` : ''}${hasDc ? dicoSegBtn() : ''}</div>` : '';
+  if (S.lavMode === 'preventivi') return { title: 'Preventivi', html: viewQuotes() };
   if (S.lavMode === 'manut' && typeof viewManut === 'function') return { title: 'Lavori', html: sw + viewManut() };
   if (S.lavMode === 'dico' && typeof viewDicoList === 'function' && dicoOn()) return { title: 'Lavori', html: sw + viewDicoList() };
-  if (S.lavMode === 'bolle') return { title: 'Lavori', html: sw + viewBolle() };
+  if (S.lavMode === 'bolle') return { title: 'Bolle di lavoro', html: viewBolle() };
   return {
     title: 'Lavori',
     html: sw + `<input id="q" class="search" type="search" placeholder="${seeClient() ? 'Cerca cliente, lavoro, indirizzo, n. bolla…' : 'Cerca lavoro, indirizzo, n. bolla…'}" value="${esc(S.q)}">
@@ -704,7 +707,8 @@ function viewRiepilogo() {
       <button class="btn solid full" data-a="importJson">Ripristina i miei dati da un backup</button></div>` : ''}`
   };
 }
-const VIEWS = { agenda: viewAgenda, lavori: viewLavori, soldi: viewSoldi, materiali: viewMateriali, riepilogo: viewRiepilogo };
+// home (i 6 blocchi) arriva con home.js, caricato per ultimo
+const VIEWS = { home: () => ({ title: 'Cantiere in Tasca', html: '' }), agenda: viewAgenda, lavori: viewLavori, soldi: viewSoldi, materiali: viewMateriali, riepilogo: viewRiepilogo };
 
 /* Dal 20/12/2026 (v19) l'app sta su cantiere-in-tasca-pro.web.app: lì l'accesso con Google funziona anche
    dall'icona dell'iPhone. Il vecchio indirizzo github.io manda al nuovo chi non ha ancora dati; chi ne ha vede
@@ -730,7 +734,9 @@ function render() {
   if (typeof applyTheme === 'function') applyTheme();
   if (typeof welcomeCheck === 'function') welcomeCheck();
   permFix();
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.id === S.tab));
+  // Preventivi, Bolle e Riepilogo si aprono da Inizio: in basso resta acceso Inizio
+  const tabOn = S.tab === 'riepilogo' || (S.tab === 'lavori' && ['preventivi', 'bolle'].includes(S.lavMode)) ? 'home' : S.tab;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.id === tabOn));
   let v;
   if (S.invId && typeof getInv === 'function' && !getInv(S.invId)) S.invId = null;
   if (S.bollaId && typeof getBolla === 'function' && !getBolla(S.bollaId)) S.bollaId = null;
@@ -1101,7 +1107,7 @@ function go(st, noRender) {
 }
 const shiftMonth = (y, m, d) => { const t = new Date(y, m + d, 1); return [t.getFullYear(), t.getMonth()]; };
 const A = {
-  tab: id => { S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.hist = []; Object.assign(S, NO_DETAIL); render(); toTop(); },
+  tab: id => { if (id === 'lavori') S.lavMode = 'lavori'; S.jobShow = S.matShow = S.qShow = S.bShow = 0; S.tab = id; S.hist = []; Object.assign(S, NO_DETAIL); render(); toTop(); },
   back: () => { Object.assign(S, NO_DETAIL, (S.hist || []).pop() || {}); render(); },
   openJob: id => go({ jobId: id }),
   fab: () => {
@@ -1109,7 +1115,7 @@ const A = {
     else if (S.tab === 'lavori' && S.lavMode === 'bolle') bollaForm();
     else if (S.tab === 'lavori' && S.lavMode === 'manut') mnForm();
     else if (S.tab === 'lavori' && S.lavMode === 'dico' && typeof dicoOn === 'function' && dicoOn()) A.dicoNew();
-    else if (S.tab === 'agenda' || S.tab === 'lavori') chooseCreate();
+    else if (S.tab === 'home' || S.tab === 'agenda' || S.tab === 'lavori') chooseCreate();
     else if (S.tab === 'soldi') S.moneyMode === 'fatt' ? invForm() : moveForm();
     else if (S.tab === 'materiali') S.matMode === 'todo' ? todoForm() : matForm();
   },
@@ -1408,11 +1414,11 @@ setInterval(() => refreshIfNeeded(false), 60000);
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
 /* Installazione su Android e computer (Chrome, Edge): il browser avvisa quando l'app si può installare */
 let installEv = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (S.tab === 'agenda' && !document.querySelector('.sheet-wrap, .ask-wrap')) render(); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (['home', 'agenda'].includes(S.tab) && !document.querySelector('.sheet-wrap, .ask-wrap')) render(); });
 window.addEventListener('appinstalled', () => { installEv = null; });
 
 /* ===== Tasto "Indietro" (Android, browser del computer) =====
-   Chiude la finestra aperta, poi torna alla pagina precedente, poi all'Agenda.
+   Chiude la finestra aperta, poi torna alla pagina precedente, poi a Inizio.
    Solo alla fine l'app si chiude (con un avviso "premi ancora"). */
 function closeTopLayer() {
   const layers = [...document.querySelectorAll('.ask-wrap, .sheet-wrap, .sig-wrap, .dc-pad, .ph-view')];
@@ -1426,7 +1432,7 @@ function backStep() {
   if (closeTopLayer()) return true;
   const b = document.getElementById('back');
   if (b && !b.hidden) { A.back(); return true; }
-  if (S.tab !== 'agenda') { A.tab('agenda'); return true; }
+  if (S.tab !== 'home') { A.tab('home'); return true; }
   return false;
 }
 let backArmed = false;

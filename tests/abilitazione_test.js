@@ -78,7 +78,7 @@ const abilita = async (k, attiva = true) => {
   const puid = await P.evaluate(() => SY.user.uid);
   await fetch(`http://127.0.0.1:8085/v1/projects/demo-pro/databases/(default)/documents/proprietari?documentId=${puid}`, { method: 'POST', headers: H, body: JSON.stringify({ fields: { nome: { stringValue: 'io' } } }) });
   await P.reload(); await P.waitForTimeout(1500);
-  await P.click('.tab[data-id=riepilogo]');
+  await P.click('.tab[data-id=home]'); await P.click('.hb-r');
   await P.waitForSelector('[data-a=admOpen]', { timeout: 20000 }).catch(() => {});
   ok('il proprietario vede "Imprese clienti e codici"', await P.locator('[data-a=admOpen]').count() === 1);
   await P.click('[data-a=admOpen]');

@@ -33,9 +33,9 @@ const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : '
   await p.goBack(); await p.waitForTimeout(400);
   ok('Indietro torna dal lavoro all\'elenco', await p.evaluate(() => !S.jobId && S.tab === 'lavori'));
   await p.goBack(); await p.waitForTimeout(400);
-  ok('Indietro torna all\'Agenda', await p.evaluate(() => S.tab === 'agenda'));
+  ok('Indietro torna a Inizio', await p.evaluate(() => S.tab === 'home'));
   await p.goBack(); await p.waitForTimeout(300);
-  ok('in Agenda avvisa "premi ancora"', (await p.locator('.toast').allTextContents()).join().includes('Premi ancora'));
+  ok('in Inizio avvisa "premi ancora"', (await p.locator('.toast').allTextContents()).join().includes('Premi ancora'));
   // conferma "Sei sicuro?" chiusa da Indietro = annulla
   await p.locator('#fab').tap(); await p.waitForTimeout(300);
   let r = p.evaluate(() => askConfirm('Prova', 'x')); await p.waitForTimeout(200);
@@ -45,6 +45,7 @@ const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : '
   ok('...poi chiude il menu +', await layers(p) === 0);
   // calendario su Android: link di Google Calendar
   await p.locator('#fab').tap(); await p.waitForTimeout(200); await p.goBack(); await p.waitForTimeout(300);
+  await p.evaluate(() => A.tab('agenda'));
   ok('banner calendario senza "iPhone"', !(await p.locator('.hint', { hasText: 'Calendario' }).first().textContent()).includes('iPhone'));
   await p.evaluate(() => A.calPendingAdd()); await p.waitForTimeout(300);
   const links = await p.locator('[data-gc]').evaluateAll(a => a.map(x => x.href));
@@ -89,6 +90,7 @@ const res = []; const ok = (n, c, x) => { res.push(c); console.log(c ? 'OK ' : '
   /* ---------- iPhone: come prima ---------- */
   [ctx, p] = await start({ ...devices['iPhone 13'] }, 'iphone');
   ok('iPhone: consiglio di installazione di Safari', await p.locator('.hint', { hasText: 'Aggiungi alla schermata Home' }).count() === 1);
+  await p.evaluate(() => A.tab('agenda'));
   ok('iPhone: banner parla del Calendario dell\'iPhone', (await p.locator('.hint', { hasText: 'Calendario' }).first().textContent()).includes('iPhone'));
   await p.evaluate(() => { window._open = 0; window.addJobsToCal_t = 1; }); 
   ok('iPhone: niente elenco Google Calendar', await p.evaluate(() => { const o = window.openIcs; let called = 0; window.openIcs = () => { called = 1; }; try { addJobsToCal([getJob('j1')]); } finally { window.openIcs = o; } return called === 1 || !document.querySelector('[data-gc]'); }));

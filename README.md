@@ -63,7 +63,11 @@ Nella pagina del lavoro e della bolla: **+ Prima**, **+ Durante**, **+ Dopo** (f
 - Promemoria per il **deposito in Comune** entro 30 giorni (art. 11), quando serve: elenco "Da depositare" e avviso in Agenda.
 - Avviso nell'app: la responsabilità resta dell'impresa; consigliato far controllare un esempio da CNA/Confartigianato.
 
+## Schermata iniziale
+L'app si apre su **Inizio**: 6 blocchi (Agenda, Lavori, Preventivi, Bolle, Contabilità, Materiali), ognuno con scritto quanto c'è da fare. Ognuno vede solo i blocchi permessi dal suo ruolo. Sotto c'è il Riepilogo (o Profilo); in basso il pulsante "Inizio" riporta ai blocchi.
+
 ## File principali
+- `home.js` — schermata iniziale con i 6 blocchi.
 - `trades.js` — i 16 mestieri (colori, esempi, tipi di intervento, unità, articoli).
 - `welcome.js` — benvenuto, prova gratuita, blocco a prova finita.
 - `photos.js` — foto prima/durante/dopo di lavori e bolle.

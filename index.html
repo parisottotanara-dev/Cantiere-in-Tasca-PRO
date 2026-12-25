@@ -23,7 +23,7 @@
   <button id="back" class="iconbtn" data-a="back" hidden aria-label="Indietro">
     <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
   </button>
-  <h1 id="title">Agenda</h1>
+  <h1 id="title">Cantiere in Tasca</h1>
 </header>
 
 <main id="main"></main>
@@ -33,6 +33,9 @@
 </button>
 
 <nav id="tabs">
+  <button class="tab" data-a="tab" data-id="home">
+    <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Inizio</span>
+  </button>
   <button class="tab" data-a="tab" data-id="agenda">
     <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Agenda</span>
   </button>
@@ -44,9 +47,6 @@
   </button>
   <button class="tab" data-a="tab" data-id="materiali">
     <svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Materiali</span>
-  </button>
-  <button class="tab" data-a="tab" data-id="riepilogo">
-    <svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></svg><span>Riepilogo</span>
   </button>
 </nav>
 
@@ -68,5 +68,6 @@
 <script src="cantieri.js"></script>
 <script src="manut.js"></script>
 <script src="dico.js"></script>
+<script src="home.js"></script>
 </body>
 </html>

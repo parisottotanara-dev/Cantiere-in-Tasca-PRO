@@ -29,6 +29,7 @@
   - Fatture fuori dalla pagina Fatture (dalla rata di un lavoro, dalla bolla): pulsanti e domande solo con `can('fatture', 2)` (`rateInvOk`); `invForm` lo ricontrolla (v8: chi aveva "Incassi" creava fatture senza permesso).
   - Ogni tocco passa da `permGuard(azione, id)` (tabella `ACT_PERM`): **ogni nuova azione va aggiunta lì** se non deve essere per tutti.
   - "Vedi l'app come…": il titolare impersona una persona (salvato in localStorage `citpro.me`); banner giallo "Anteprima" con "Torna al titolare".
+- **Inizio, i 6 blocchi (v25, `home.js`, caricato per ultimo)**: scelta del titolare (25/12) tra 6 anteprime: "la home con i pulsantini e il resto uguale a prima". L'app si apre su `S.tab = 'home'`: Agenda, Lavori, Preventivi, Bolle, Contabilità, Materiali (`HOME_BLOCKS`, ognuno col suo conteggio; `homeOpen` è in `actAllowed`), sotto Riepilogo/Profilo (`.hb-r`), che non è più nella barra in basso. Preventivi e Bolle si aprono solo dai blocchi; in Lavori restano Manutenzioni e Dichiarazioni. Gli avvisi dell'Agenda si contano sul blocco Agenda (`homeAlerts`): se aggiungi un avviso in Agenda aggiungilo anche lì. Prova `tests/home_test.js` (37 OK, senza simulatore).
 - I permessi sono applicati in: schede in basso, agenda, elenchi lavori/materiali/bolle/da ordinare, promemoria, pagina del lavoro, moduli (campi nascosti ma conservati), menu "+", riepilogo (per chi non è titolare diventa "Profilo").
 
 ## Stato e decisioni prese

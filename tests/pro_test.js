@@ -38,9 +38,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   });
 
   // ---- titolare
-  ok('titolare: tutte le schede', await tabs() === 'agenda,lavori,soldi,materiali,riepilogo', await tabs());
+  ok('titolare: tutte le schede', await tabs() === 'home,agenda,lavori,soldi,materiali', await tabs());
+  await click('.tab[data-id=agenda]');
   ok('titolare: vede i 3 lavori di oggi', ['Bagno Rossi', 'Caldaia Bianchi', 'Cantiere Verdi'].every(async x => true) && (await main()).includes('Caldaia Bianchi') && (await main()).includes('Bagno Rossi'));
-  await click('.tab[data-id=riepilogo]');
+  await click('.tab[data-id=home]'); await click('.hb-r');
   ok('titolare: scheda Squadra e permessi', await p.locator('[data-a=teamOpen]').count() === 1);
   ok('squadra in cima al riepilogo, con la gerarchia', await p.evaluate(() => { const c = document.querySelector('#main .team-card'); return !!c && c === document.querySelector('#main').firstElementChild.closest('.team-card') && /Titolare.*Amministrazione.*Responsabile di cantiere.*Operaio/s.test(c.innerText); }));
   await click('[data-a=teamOpen]');
@@ -66,7 +67,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // ---- operaio
   await click('[data-a=teamAs][data-id=op1]');
   ok('operaio: avviso anteprima', /stai vedendo l'app come Luca Operaio/.test(await main()));
-  ok('operaio: niente Contabilità', await tabs() === 'agenda,lavori,materiali,riepilogo', await tabs());
+  ok('operaio: niente Contabilità', await tabs() === 'home,agenda,lavori,materiali', await tabs());
+  await click('.tab[data-id=agenda]');
   let m = await main();
   ok('operaio: solo il suo lavoro', m.includes('Bagno Rossi') && !m.includes('Caldaia Bianchi') && !m.includes('Cantiere Verdi'));
   ok('operaio: niente prezzi', !/€/.test(m), m.match(/.{20}€.{10}/));
@@ -89,22 +91,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await click('.tab[data-id=materiali]');
   m = await main();
   ok('operaio: materiali solo dei suoi lavori, senza prezzi', m.includes('Tubo multistrato') && !m.includes('Valvola segreta') && !/€/.test(m));
-  await click('.tab[data-id=riepilogo]');
-  ok('operaio: Profilo al posto del Riepilogo', /cosa puoi fare/i.test(await main()) && await p.locator('.tab[data-id=riepilogo] span').innerText() === 'Profilo' && !/Backup|Squadra e permessi|Cancella tutti/.test(await main()));
+  await click('.tab[data-id=home]'); await click('.hb-r');
+  ok('operaio: Profilo al posto del Riepilogo', /cosa puoi fare/i.test(await main()) && await p.locator('.tab[data-id=riepilogo]').count() === 0 && !/Backup|Squadra e permessi|Cancella tutti/.test(await main()));
   await shot('5_operaio_profilo');
   ok('operaio: niente backup forzando', await p.evaluate(() => { const o = window.toast; window.toast = () => {}; const r = permGuard('exportJson') && permGuard('wipe') && permGuard('teamOpen'); window.toast = o; return r; }));
 
   // ---- responsabile di cantiere
   await click('[data-a=teamAsBoss]');
-  await p.evaluate(() => { A.teamAs('capo'); });
+  await p.evaluate(() => { A.teamAs('capo'); A.tab('agenda'); });
   await p.waitForTimeout(200);
   m = await main();
   ok('capo: vede i suoi 2 lavori', m.includes('Bagno Rossi') && m.includes('Cantiere Verdi') && !m.includes('Caldaia Bianchi'));
   ok('capo: vede il cliente ma non i prezzi', m.includes('Mario Rossi') && !/€/.test(m));
   ok('capo: niente Contabilità', !(await tabs()).includes('soldi'));
   ok('capo: + per creare', await p.locator('#fab').isVisible());
-  await click('.tab[data-id=lavori]');
-  m = await main();
+  await click('.tab[data-id=home]'); m = await main(); await click('.tab[data-id=lavori]'); m += await main();
   ok('capo: Bolle sì, Preventivi no, niente "Da incassare"', /Bolle/.test(m) && !/Preventivi/.test(m) && !/Da incassare/.test(m));
   await click('#fab');
   const cc = await p.locator('.ask').innerText();
@@ -122,7 +123,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // ---- amministrazione
   await p.waitForTimeout(600); console.log('ASK:', await p.evaluate(() => [...document.querySelectorAll('.ask-wrap')].map(x => x.innerText.replace(/\n/g, ' | ')).join(' ## ')));
   await p.evaluate(() => document.querySelectorAll('.ask-wrap').forEach(x => x.remove()));
-  await p.evaluate(() => { setMe(null); A.teamAs('amm'); });
+  await p.evaluate(() => { setMe(null); A.teamAs('amm'); A.tab('agenda'); });
   await p.waitForTimeout(200);
   m = await main();
   ok('ufficio: vede tutti i lavori con i prezzi', m.includes('Caldaia Bianchi') && m.includes('Bagno Rossi') && /€/.test(m));
@@ -132,13 +133,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('ufficio: conti sì, Modifica no, segna pagato sì', /Conti del lavoro/i.test(m) && !/Modifica/.test(m) && /Segna come pagato/.test(m));
   await click('.tab[data-id=soldi]');
   ok('ufficio: movimenti e fatture', /Movimenti/.test(await main()) && /Fatture/.test(await main()));
-  await click('.tab[data-id=riepilogo]');
+  await click('.tab[data-id=home]'); await click('.hb-r');
   m = await main();
   ok('ufficio: riepilogo con numeri ma senza impostazioni del titolare', /utile/i.test(m) && /cosa puoi fare/i.test(m) && !/Squadra e permessi|Cancella tutti i dati|Salva backup/.test(m));
   await shot('7_ufficio');
 
   // ---- ruolo personalizzato dal titolare: operai che vedono i prezzi
-  await p.evaluate(() => { setMe(null); roleOf('operaio').p.prezzi = 1; save(); A.teamAs('op2'); });
+  await p.evaluate(() => { setMe(null); roleOf('operaio').p.prezzi = 1; save(); A.teamAs('op2'); A.tab('agenda'); });
   await p.waitForTimeout(200);
   m = await main();
   ok('ruolo cambiato: ora l\'operaio vede i prezzi', /€/.test(m) && m.includes('Caldaia Bianchi'));

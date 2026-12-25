@@ -80,7 +80,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   ok('eliminato: sparisce dall\'operaio', await until(O1, () => !getJob('j2')));
   ok('cestino solo per il titolare', await C.evaluate(() => permGuard('trashOpen')));
   await T.evaluate(() => { for (const k of ['att:foto1', 'th:foto1']) idbDel(k); });
-  await T.click('.tab[data-id=riepilogo]'); await T.click('[data-a=trashOpen]'); await until(T, () => CEST.items && CEST.items.length === 2);
+  await T.click('.tab[data-id=home]'); await T.click('.hb-r'); await T.click('[data-a=trashOpen]'); await until(T, () => CEST.items && CEST.items.length === 2);
   const tr = await main(T);
   ok('cestino: lavoro, chi l\'ha eliminato e materiale collegato', /Lavoro j2/.test(tr) && /da Marco/.test(tr) && /un'altra scheda collegata/.test(tr), tr);
   if (process.env.FOTO) await T.screenshot({ path: process.env.FOTO + '/cestino.png' });
@@ -168,7 +168,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await S.evaluate(() => A.editJob('s1')); await S.fill('.sheet [name=h]', '3'); await S.locator('.sheet-head [data-x]').click(); await wait(1200);
   ok('da solo: ore dal modulo', await S.evaluate(() => jobMinutes(getJob('s1')) === 180));
   await S.evaluate(() => { document.querySelectorAll('.ask-wrap').forEach(x => x.remove()); A.delJob('s1'); }); await wait(200); await yes(S); await S.reload(); await wait(600);
-  await S.click('.tab[data-id=riepilogo]'); await S.click('[data-a=trashOpen]'); await S.click('[data-a=trashBack]');
+  await S.click('.tab[data-id=home]'); await S.click('.hb-r'); await S.click('[data-a=trashOpen]'); await S.click('[data-a=trashBack]');
   ok('da solo: recuperato anche dopo aver chiuso l\'app', await until(S, () => getJob('s1') && jobMinutes(getJob('s1')) === 180 && !db.trash.length));
 
   ok('nessun errore JS', !errs.length, errs.join(' | '));

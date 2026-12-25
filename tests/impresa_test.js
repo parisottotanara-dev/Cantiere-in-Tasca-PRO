@@ -52,7 +52,7 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
   ok('titolare: dati inviati', await until(T, () => !SY.busy && syChanges().length === 0 && SY.st.h['jobs_p/j1']));
 
   // invito dalla pagina della persona
-  await T.click('.tab[data-id=riepilogo]'); await T.click('[data-a=teamOpen]'); await T.click('[data-a=memberOpen][data-id=op1]');
+  await T.click('.tab[data-id=home]'); await T.click('.hb-r'); await T.click('[data-a=teamOpen]'); await T.click('[data-a=memberOpen][data-id=op1]');
   ok('pagina persona: pulsante Invita su WhatsApp', await T.locator('[data-a=coInviteWa]').count() === 1);
   const [wa] = await Promise.all([T.context().waitForEvent('page'), T.click('[data-a=coInviteWa]')]);
   await wa.waitForLoadState().catch(() => {}); const waUrl = wa.url(); await wa.close();
