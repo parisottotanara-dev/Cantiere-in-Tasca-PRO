@@ -423,18 +423,9 @@ function viewAgenda() {
     : installEv ? `<div class="hint"><b>Installa l'app</b> ${isAndroid ? 'sul telefono: avrai l\'icona sulla schermata Home' : 'sul computer: si apre in una finestra sua, come un programma'}.
         <button class="btn solid full" data-a="installApp" style="margin:8px 0 4px">${ICON.download} Installa</button>${hideBtn}</div>`
     : isAndroid ? `<div class="hint"><b>Installa l'app:</b> in Chrome tocca il menu <b>⋮</b> in alto a destra e poi <b>"Installa app"</b> (o "Aggiungi a schermata Home"). ${hideBtn}</div>` : '';
-  // App vuota (appena installata o reinstallata): proposta di ripristino del backup
-  const isEmpty = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;
-  // Promemoria backup: se è passata più di una settimana
-  const lbk = db.settings.lastBackup, bkDays = lbk ? Math.floor((Date.now() - lbk) / 864e5) : null;
-  const synced = typeof syncOn === 'function' && syncOn(); // con l'account i dati sono già al sicuro online
-  const backupHint = isBoss() && !isEmpty && (bkDays === null || bkDays >= 7) ? `<div class="hint" style="background:var(--amber-soft)">
-    <b style="color:var(--amber)">${bkDays === null ? 'Non hai ancora fatto un backup.' : `Ultimo backup ${bkDays} giorni fa.`}</b>
-    ${synced ? 'I dati sono online, ma una copia tua ti salva se qualcosa va storto: mettila su iCloud/File o mandatela via email.' : 'Se cancelli l\'app dal telefono i dati si perdono: salvane una copia (su iCloud/File o su WhatsApp).'}
-    <button class="btn solid full" data-a="exportJson">Salva backup adesso</button></div>` : '';
   return {
     title: 'Agenda',
-    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${typeof invDupBanner === 'function' ? invDupBanner() : ''}${backupHint}${installHint}
+    html: `${typeof remindersBanner === 'function' ? remindersBanner() : ''}${typeof mnBanner === 'function' ? mnBanner() : ''}${typeof dicoBanner === 'function' ? dicoBanner() : ''}${typeof invDupBanner === 'function' ? invDupBanner() : ''}${installHint}
     <div class="card">${monthNav(`${MONTHS[m]} ${y}`, 'calPrev', 'calNext', 'calToday')}<div class="cal">${cells}</div></div>
     <div class="sec">${esc(fmtDateLong(S.day))}</div>
     <div class="list">${dayJobs.map(j => jobItem(j, false)).join('')}${dayRates.map(x => rateDueItem(x)).join('')}${dayJobs.length || dayRates.length ? '' : `<div class="empty">Nessun impegno.${can('lavori', 2) ? '<br><button class="btn full" data-a="newJob">+ Aggiungi impegno</button>' : ''}</div>`}</div>

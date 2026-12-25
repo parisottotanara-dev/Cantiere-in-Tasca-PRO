@@ -1,4 +1,4 @@
-// Prova della v23 con più telefoni: ore di ognuno, cestino, numeri di fattura doppi, avviso backup, cambio del titolare.
+// Prova della v23 con più telefoni: ore di ognuno, cestino, numeri di fattura doppi, cambio del titolare.
 // Serve il simulatore (vedi tests/impresa_test.js). Uso: node tests/dati_test.js http://localhost:8805/
 const { chromium, devices } = require('playwright');
 const conferma = require('./conferma_email');
@@ -124,10 +124,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await G.evaluate(() => { getInv('fb').causale = 'cambiata'; save(); syPush(); }); await wait(1500);
   ok('emessa: niente invii bloccati né errori', await G.evaluate(() => SY.status !== 'error' && !syChanges().length));
 
-  // ---- avviso backup con l'account
-  await T.click('.tab[data-id=agenda]'); ok('avviso backup al titolare collegato', /Non hai ancora fatto un backup/.test(await main(T)));
-  await T.evaluate(() => { db.settings.lastBackup = Date.now(); save(); render(); }); ok('fatto il backup: sparisce', !/fatto un backup|Ultimo backup/.test(await main(T)));
-  await C.click('.tab[data-id=agenda]'); ok('gli altri non lo vedono', !/backup/i.test(await main(C)));
+  // ---- niente promemoria del backup in agenda (deciso dal titolare il 25/12)
+  await T.click('.tab[data-id=agenda]'); ok('agenda: nessun promemoria del backup', !/backup/i.test(await main(T)));
 
   // ---- cambio del titolare: solo il proprietario dell'app
   const P = await phone('proprietario'); await P.goto(URL); await P.click('#welcome [data-trade=idraulico]'); await login(P, 'prop'); await P.waitForSelector('.ask [data-new]', { timeout: 30000 });
