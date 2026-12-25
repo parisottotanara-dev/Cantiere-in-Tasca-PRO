@@ -34,7 +34,7 @@ function hrsApply(j, s, rows, v) {
   for (const r of rows) {
     const m = Math.max(0, num(v[r[0]]) * 60 + num(v[r[0] + '_m'])); if (m === r[2]) continue;
     r[2] = m;
-    if (r[0] === 'h0') { const [b, k] = hrsBox(j, s, true); b[k] = m; } else setMyMin(j, m, s, r[0].slice(2));
+    if (r[0] === 'h0') { const [b, k] = hrsBox(j, s, true); b[k] = m; } else setMyMin(j, m, isMulti(j) ? s : undefined, r[0].slice(2));
   }
 }
 function hrsForm(j) {

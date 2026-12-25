@@ -158,7 +158,7 @@ function permFix() {
   const det = [['quoteId', 'preventivi'], ['bollaId', 'bolle'], ['invId', 'fatture'], ['manutId', 'manut'], ['dicoId', 'dico']];
   det.forEach(([k, p]) => { if (S[k] && !can(p)) S[k] = null; });
   if (S.recap && !can('conti')) S.recap = null;
-  if (S.page && !isBoss()) S.page = null;
+  if (S.page && !isBoss() && !/^hours(:|$)/.test(S.page)) S.page = null; // le ore del mese le aprono tutti (ore.js decide di chi)
   document.querySelectorAll('#tabs .tab').forEach(b => { b.hidden = !tabAllowed(b.dataset.id); });
   const rt = document.querySelector('#tabs .tab[data-id="riepilogo"] span');
   if (rt) rt.textContent = isBoss() || can('conti') ? 'Riepilogo' : 'Profilo';
@@ -199,6 +199,7 @@ const lvlText = (k, n) => (PERM_AREAS.find(a => a.k === k) || { l: [] }).l[n] ||
 function viewTeamPage(page) {
   const [kind, id] = String(page).split(':');
   if (kind === 'trash') return viewTrash();
+  if (kind === 'hours') return viewHours(id);
   if (kind === 'member' && member(id)) return viewMember(member(id));
   if (kind === 'role' && roleOf(id)) return viewRole(roleOf(id));
   const t = team();
@@ -344,6 +345,7 @@ function viewProfile() {
   return {
     title: 'Profilo',
     html: `${profileCard()}
+    ${hoursBtn()}
     <div class="sec">Promemoria</div>
     <div class="card"><button class="btn full" data-a="notifForm">🔔 Promemoria: impostazioni</button></div>
     ${typeof syncCard === 'function' ? syncCard() : ''}

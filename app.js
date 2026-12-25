@@ -20,7 +20,7 @@ function recSafe(r, depth = 0) {
     if ((k === 'id' || k === 'ref' || k === 'replacedBy' || /^[a-z]+Id$/.test(k)) && v != null && typeof v !== 'object' && !SAFE_ID.test(String(v))) return false;
     if ((k === 'crew') && Array.isArray(v) && !v.every(x => SAFE_ID.test(String(x)))) return false;
     if ((k === 'boss' || k === 'by') && v != null && typeof v !== 'object' && !SAFE_ID.test(String(v))) return false;
-    if ((k === 'hrs' || k === 'timers') && v && typeof v === 'object' && !Object.entries(v).every(([x, n]) => SAFE_ID.test(x) && typeof n === 'number')) return false;
+    if ((k === 'hrs' || k === 'timers' || k === 'hd') && v && typeof v === 'object' && !Object.entries(v).every(([x, n]) => SAFE_ID.test(x) && (k === 'hd' ? !!n && typeof n === 'object' && Object.entries(n).every(([s, m]) => /^\d{4}-\d{2}-\d{2}$/.test(s) && typeof m === 'number') : typeof n === 'number'))) return false;
     if (k === 'jobIds' && Array.isArray(v) && !v.every(x => SAFE_ID.test(String(x)))) return false;
     if (k === 'days' && v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).every(x => /^\d{4}-\d{2}-\d{2}$/.test(x))) return false;
     if (v && typeof v === 'object' && !recSafe(v, depth + 1)) return false;
@@ -223,8 +223,26 @@ function hrsBox(j, s, create) {
 /** Chi lavora da solo: anche le ore senza nome sono sue */
 const soloTeam = () => activeMembers().length < 2;
 const myMin = (j, s = today(), mid = me().id) => { const [b, k] = hrsBox(j, s); return (+(b.hrs || {})[mid] || 0) + (soloTeam() ? +b[k] || 0 : 0); };
-function setMyMin(j, v, s = today(), mid = me().id) {
-  const [b, k] = hrsBox(j, s, true);
+/** Ore di una persona su un lavoro di un giorno, divise per giorno: { data: minuti }. j.hd dice in che giorno sono state
+    fatte (serve per il totale del mese, ore.js); quelle senza giorno contano nel giorno del lavoro. La somma torna sempre con myMin. */
+function hrsDays(j, mid = me().id) {
+  const d = {}; let diff = myMin(j, undefined, mid);
+  for (const [s, v] of Object.entries((j.hd || {})[mid] || {})) if (+v > 0) { d[s] = +v; diff -= +v; }
+  if (diff > 0.01) { const s = j.date || today(); d[s] = (d[s] || 0) + diff; } else if (diff < -0.01) cutDays(d, -diff);
+  return d;
+}
+/** Toglie minuti, partendo dal giorno s e poi dai più recenti */
+function cutDays(d, m, s) {
+  for (const k of Object.keys(d).sort((a, b) => (b === s) - (a === s) || b.localeCompare(a))) { const x = Math.min(m, d[k]); d[k] -= x; m -= x; if (d[k] < 0.01) delete d[k]; if (m < 0.01) return; }
+}
+/** s = giorno in cui sono state fatte. Se manca: oggi per i cantieri, il giorno del lavoro (mai nel futuro) per gli altri */
+function setMyMin(j, v, s, mid = me().id) {
+  if (!isMulti(j)) {
+    const d = hrsDays(j, mid), diff = Math.max(0, v) - sum(Object.values(d)), day = s || (j.date && j.date < today() ? j.date : today());
+    if (diff > 0) d[day] = (d[day] || 0) + diff; else cutDays(d, -diff, day);
+    (j.hd = j.hd || {})[mid] = d;
+  }
+  const [b, k] = hrsBox(j, s || today(), true);
   if (soloTeam()) b[k] = 0;
   (b.hrs = b.hrs || {})[mid] = Math.max(0, v);
 }
@@ -650,6 +668,7 @@ function viewRiepilogo() {
       <div class="stat"><div class="l">Ore di lavoro</div><div class="v">${fmtMin(s.minutes)}</div></div>
       <div class="stat"><div class="l">Da incassare</div><div class="v" style="color:var(--amber)">${eur(s.unpaid)}</div></div>
     </div>
+    ${hoursBtn()}
     <div class="card"><h3>Dettaglio</h3>
       <div class="kv"><span>Incassi da lavori</span><span class="in">${eur(s.paidIn)}</span></div>
       <div class="kv"><span>Altre entrate</span><span class="in">${eur(s.otherIn)}</span></div>
@@ -937,8 +956,17 @@ function jobForm(j, presetDate, fromQuote) {
       if (!j.multi && !wasMulti && !hrsOthers) { const v = Math.max(0, num(d.h) * 60 + num(d.mi)); if (v !== Math.round(savedMin(j))) { const x = myMin(j) + v - savedMin(j); if (x < 0) j.minutes = Math.max(0, (+j.minutes || 0) + x); setMyMin(j, x); } }
       if (j.multi && !wasMulti) { // il tempo già segnato (oltre a quello delle giornate) va nel primo giorno
         const D = Object.values(j.days || {}), more = (j.minutes || 0) - sum(D.map(x => x.min || 0)); if (more > 0) addDayMin(j, j.date, more); j.minutes = 0;
-        addDayHrs(j, j.date, Object.fromEntries(Object.entries(j.hrs || {}).map(([id, v]) => [id, Math.max(0, v - sum(D.map(x => (x.hrs || {})[id])))]))); j.hrs = {}; }
-      if (!j.multi && wasMulti) { const D = Object.values(j.days || {}), h = {}; j.minutes = sum(D.map(x => x.min || 0)); D.forEach(x => Object.entries(x.hrs || {}).forEach(([id, v]) => { h[id] = (h[id] || 0) + (+v || 0); })); j.hrs = h; }
+        const add = []; // le ore di ognuno vanno nel giorno in cui sono state fatte, senza ripetere quelle già nelle giornate
+        for (const id of Object.keys(j.hrs || {})) {
+          const d = hrsDays(Object.assign({}, j, { multi: false }), id); let had = sum(D.map(x => (x.hrs || {})[id]));
+          for (const s of Object.keys(d)) { const x = Math.min(d[s], +(((j.days || {})[s] || {}).hrs || {})[id] || 0); d[s] -= x; had -= x; }
+          if (had > 0) cutDays(d, had);
+          add.push([id, d]);
+        }
+        add.forEach(([id, d]) => Object.entries(d).forEach(([s, v]) => addDayHrs(j, s, { [id]: v }))); j.hrs = {}; j.hd = {}; }
+      if (!j.multi && wasMulti) { const D = Object.values(j.days || {}), h = {}; j.hd = {};
+        Object.entries(j.days || {}).forEach(([s, x]) => Object.entries(x.hrs || {}).forEach(([id, v]) => { if (+v) (j.hd[id] = j.hd[id] || {})[s] = +v; }));
+        j.minutes = sum(D.map(x => x.min || 0)); D.forEach(x => Object.entries(x.hrs || {}).forEach(([id, v]) => { h[id] = (h[id] || 0) + (+v || 0); })); j.hrs = h; }
     },
     empty: () => !(j.title || j.client || j.phone || j.address || j.notes || j.amount || jobMinutes(j)),
     add: () => db.jobs.push(j),
@@ -1317,12 +1345,21 @@ document.addEventListener('input', e => {
     // Tempo scritto a mano: diventa il totale (se il cronometro gira, riparte da qui)
     const j = getJob(S.jobId); if (!j) return;
     const v = Math.max(0, num($('#tH').value) * 60 + num($('#tM').value));
+    if (!isMulti(j) && hdSnap && hdSnap.id === j.id) { // mentre si cancella e si riscrive il numero si passa da zero: si riparte dai giorni di prima
+      if (soloTeam()) j.minutes = 0;
+      (j.hrs = j.hrs || {})[me().id] = sum(Object.values(hdSnap.d)); (j.hd = j.hd || {})[me().id] = Object.assign({}, hdSnap.d);
+    }
     setMyMin(j, v); // solo le proprie ore
     if ((j.timers || {})[me().id]) j.timers[me().id] = Date.now();
     if (soloTeam() && j.timerStart) j.timerStart = Date.now();
     save();
     document.querySelectorAll(`[data-timer="${j.id}"]`).forEach(el => { el.textContent = fmtMin(jobMinutes(j)); });
   }
+});
+let hdSnap = null;
+document.addEventListener('focusin', e => {
+  const j = (e.target.id === 'tH' || e.target.id === 'tM') && S.jobId && getJob(S.jobId);
+  if (j) hdSnap = isMulti(j) ? null : { id: j.id, d: hrsDays(j) };
 });
 $('#importFile').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = '';

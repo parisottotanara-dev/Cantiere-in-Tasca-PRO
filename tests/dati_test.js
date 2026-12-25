@@ -68,6 +68,9 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   ok('modificare il lavoro non tocca le ore', await T.evaluate(() => jobMinutes(getJob('j1')) === 300));
   await O1.evaluate(() => A.openJob('j1')); await O1.click('[data-a=resetTime]'); await yes(O1); await sync(O1);
   ok('operaio azzera solo le sue', await until(T, () => jobMinutes(getJob('j1')) === 240));
+  const mese = p => p.evaluate(() => { const r = {}; hoursRows(today().slice(0, 7)).forEach(x => { r[x.who] = Math.round((r[x.who] || 0) + x.min); }); return r; }), mT = await mese(T), mG = await mese(G), m1 = await mese(O1);
+  ok('ORE DEL MESE: Luca 4 h + 30 min, Paolo 4 h + 45 min, Marco 1 h, anche in amministrazione', mT.op1 === 270 && mT.op2 === 285 && mT.capo === 60 && mT['-'] === 30 && await until(G, x => { const r = {}; hoursRows(today().slice(0, 7)).forEach(y => { r[y.who] = Math.round((r[y.who] || 0) + y.min); }); return JSON.stringify(r) === x || Object.keys(JSON.parse(x)).every(k => r[k] === JSON.parse(x)[k]); }, JSON.stringify(mT)), JSON.stringify([mT, mG]));
+  ok('ORE DEL MESE: l\'operaio vede solo le sue', m1.op1 === 270 && Object.keys(m1).length === 1, JSON.stringify(m1));
   ok('operaio: non corregge le ore degli altri', await O1.evaluate(() => permGuard('hrsFix', 'j1')) && !(await O1.locator('[data-a=hrsFix]').count()));
 
   // ---- cestino: elimina il responsabile (che non vede i prezzi), recupera il titolare
