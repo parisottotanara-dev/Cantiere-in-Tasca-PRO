@@ -1,8 +1,8 @@
 /* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 // Funziona anche offline: prova la rete, se non c'è usa la copia salvata.
-const CACHE = 'citpro-v23';
+const CACHE = 'citpro-v24';
 const CAL = 'citpro-cal'; // file calendario creati dall'app
-const FILES = ['./', './index.html', './style.css', './team.js', './app.js', './cestino.js', './ore.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './preventivi.js', './vendor/jspdf.umd.min.js', './promemoria.js', './dacomprare.js', './bolle.js', './fatture.js', './firebase-config.js', './sync.js', './trades.js', './welcome.js', './photos.js', './cantieri.js', './manut.js', './dico.js', './vendor/pdf-lib.min.js', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js'];
+const FILES = ['./', './index.html', './style.css', './privacy.html', './termini.html', './team.js', './app.js', './cestino.js', './ore.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './preventivi.js', './vendor/jspdf.umd.min.js', './promemoria.js', './dacomprare.js', './bolle.js', './fatture.js', './firebase-config.js', './sync.js', './trades.js', './welcome.js', './photos.js', './cantieri.js', './manut.js', './dico.js', './vendor/pdf-lib.min.js', './vendor/firebase-app-compat.js', './vendor/firebase-auth-compat.js', './vendor/firebase-firestore-compat.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('citpro-v') && k !== CACHE).map(k => caches.delete(k)))));
