@@ -231,11 +231,11 @@ service cloud.firestore {
         allow delete: if isOwner(cid) || (active(cid) && resource.data.by == request.auth.uid);
       }
 
-      // ----- Cronologia delle modifiche (dopo un anno il titolare la può svuotare) -----
+      // ----- Cronologia delle modifiche (dopo 30 giorni il telefono del titolare la cancella) -----
       match /log/{id} {
         allow read: if active(cid) && isOwner(cid);
         allow create, update: if active(cid) && validItem(id) && author() && logMine(cid);
-        allow delete: if active(cid) && isOwner(cid) && resource.data.ts < request.time - duration.value(365, 'd');
+        allow delete: if active(cid) && isOwner(cid) && resource.data.ts < request.time - duration.value(30, 'd');
       }
 
       // ----- Le schede (una raccolta per tipo) -----

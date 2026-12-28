@@ -214,8 +214,10 @@ const LV = {
   await t('cronologia: gli altri no, nemmeno la propria riga', Promise.all([assertFails(getDoc(lg(op, 'l1'))), assertFails(getDocs(collection(amm, 'companies', C, 'log'))), assertFails(getDocs(collection(capo, 'companies', C, 'log'))), assertFails(getDoc(lg(estraneo, 'l1')))]));
   await t('cronologia: un estraneo non scrive', assertFails(setDoc(lg(estraneo, 'l6'), riga('op1', 'uX'))));
   await t('cronologia: una riga recente non si cancella', Promise.all([assertFails(deleteDoc(lg(boss, 'l1'))), assertFails(deleteDoc(lg(op, 'l1')))]));
-  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'companies', C, 'log', 'vecchia'), { j: '{}', ts: Timestamp.fromMillis(Date.now() - 366 * 864e5), del: false, crew: [], by: 'uOp' }));
-  await t('cronologia: dopo un anno la toglie solo il titolare', assertFails(deleteDoc(lg(op, 'vecchia'))).then(() => assertSucceeds(deleteDoc(lg(boss, 'vecchia')))));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'companies', C, 'log', 'quasi'), { j: '{}', ts: Timestamp.fromMillis(Date.now() - 29 * 864e5), del: false, crew: [], by: 'uOp' }));
+  await t('cronologia: a 29 giorni non si cancella ancora', assertFails(deleteDoc(lg(boss, 'quasi'))));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'companies', C, 'log', 'vecchia'), { j: '{}', ts: Timestamp.fromMillis(Date.now() - 31 * 864e5), del: false, crew: [], by: 'uOp' }));
+  await t('cronologia: dopo 30 giorni la toglie solo il titolare', assertFails(deleteDoc(lg(op, 'vecchia'))).then(() => assertSucceeds(deleteDoc(lg(boss, 'vecchia')))));
   await t('emessa: il titolare può', assertSucceeds(setDoc(doc(boss, 'companies', C, 'fatture/f9'), fatt('emessa'))));
   {
     const P = 'PassaggioSegreto123456789', pd = (cid, h = 48) => ({ cid, nome: 'Edil Rossi', exp: Timestamp.fromMillis(Date.now() + h * 36e5) });

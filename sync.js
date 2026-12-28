@@ -794,6 +794,7 @@ async function syPush() {
     }
     if (st.owner) await coSyncMembers();
     await coLogPush(st);
+    if (st.owner) histPurge(st).catch(() => {});
     if (SY.denied) { toast(`${SY.denied === 1 ? 'Una modifica non è stata accettata' : SY.denied + ' modifiche non sono state accettate'}: non hai il permesso.`); SY.denied = 0; }
     SY.lastOk = Date.now(); SY.err = ''; syStatus('ok');
   } catch (e) {

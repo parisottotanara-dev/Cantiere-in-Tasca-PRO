@@ -8,9 +8,10 @@
    - db.log = [{ id, at, mid, who, act: 'new'|'edit'|'del'|'back', kind, rec, t: titolo, ch: [[voce, prima, dopo]], n: altre schede }].
      Senza account resta sul telefono. Con l'account è solo la posta in uscita: le righe vanno in companies/{cid}/log,
      dove si aggiungono e basta e le legge solo il titolare (firestore.rules), e poi spariscono da qui.
-   - Più ritocchi alla stessa scheda di seguito diventano una riga sola. Si conserva per un anno.
+   - Più ritocchi alla stessa scheda di seguito diventano una riga sola. Si conserva per 30 giorni (deciso dal
+     titolare il 28/12), come il cestino: ogni riga sparisce quando li compie, da sola (histPurge, una volta al giorno).
    - Un campo nuovo di una scheda: aggiungerlo in HIST_F (o in HIST_SKIP se non interessa a nessuno). */
-const HIST_DAYS = 365, HIST_MAX = 1000, HIST_JOIN = 10 * 60000, HIST_WAIT = 15000, HIST_BULK = 15, HIST_PAGE = 100;
+const HIST_DAYS = 30, HIST_MAX = 1000, HIST_JOIN = 10 * 60000, HIST_WAIT = 15000, HIST_BULK = 15, HIST_PAGE = 100;
 const HIST = { map: null, back: new Set(), items: null, last: null, more: false, busy: false, err: '', timer: null };
 const HIST_ART = { jobs: 'il lavoro', quotes: 'il preventivo', todo: 'la nota da ordinare', bolle: 'la bolla', fatture: 'la fattura', materials: 'il materiale', moves: 'il movimento', manut: 'la manutenzione', dico: 'la dichiarazione', cons: 'la verifica della conservazione', team: 'la persona', role: 'il ruolo', biz: 'l\'intestazione dei documenti' };
 const HIST_MANY = { jobs: ['lavoro', 'lavori'], quotes: ['preventivo', 'preventivi'], todo: ['nota da ordinare', 'note da ordinare'], bolle: ['bolla', 'bolle'], fatture: ['fattura', 'fatture'], materials: ['materiale', 'materiali'], moves: ['movimento', 'movimenti'], manut: ['manutenzione', 'manutenzioni'], dico: ['dichiarazione', 'dichiarazioni'], cons: ['verifica', 'verifiche'] };
@@ -162,8 +163,10 @@ function histScan() {
     histPush({ act: 'edit', kind: x.kind, rec: x.rec, t, ch: x.ch });
   }
 }
+const histOld = e => Date.now() - e.at > HIST_DAYS * 864e5;
 /** Chiamata da save(), prima di scrivere sul telefono */
 function histSave() {
+  if ((db.log || []).some(histOld)) db.log = db.log.filter(e => !histOld(e));
   try { histScan(); } catch (e) { try { console.warn('cronologia', e); } catch (x) {} } // la cronologia non deve mai impedire di salvare
   if ((db.log || []).length && typeof syncOn === 'function' && syncOn() && !HIST.timer) HIST.timer = setTimeout(() => { HIST.timer = null; if (histReady().length) sySchedule(0); else if ((db.log || []).length) histSave(); }, HIST_WAIT + 1000);
 }
@@ -215,7 +218,6 @@ async function histLoad(more) {
       got = got.concat(s.docs.map(histRead).filter(Boolean)); HIST.more = s.size === HIST_PAGE; if (s.size) HIST.last = s.docs[s.size - 1];
     } while (HIST.more && ++n < 5 && got.filter(histShow).length < 20);
     HIST.items = got;
-    if (!more) histPurge().catch(() => {});
   } catch (e) {
     HIST.items = HIST.items || [];
     HIST.err = /permission/.test((e && e.code) || '') ? 'La cronologia della squadra non è ancora attiva: vanno aggiornate le regole del database (GUIDA-ACCOUNT.md, passo 3).' : 'Non riesco a leggere la cronologia dell\'impresa: controlla la rete e riapri questa pagina.';
@@ -223,10 +225,17 @@ async function histLoad(more) {
   HIST.busy = false;
   if (S.page === 'hist' && !document.querySelector('.sheet-wrap, .ask-wrap')) render();
 }
-/** Dopo un anno si cancella (il database permette di togliere solo le righe così vecchie) */
-async function histPurge() {
-  const s = await coCol('log').where('ts', '<', firebase.firestore.Timestamp.fromMillis(Date.now() - (HIST_DAYS + 1) * 864e5)).limit(200).get({ source: 'server' });
-  if (s.size) { const b = SY.fs.batch(); s.docs.forEach(d => b.delete(d.ref)); await b.commit(); }
+/** Una volta al giorno, dal telefono del titolare: via davvero dal database le righe di più di 30 giorni (il database lascia
+    togliere solo quelle). Un'ora di margine, perché l'orologio del telefono può andare un po' avanti */
+async function histPurge(st) {
+  if (!st.owner || Date.now() - (st.logPurge || 0) < 864e5) return;
+  const old = firebase.firestore.Timestamp.fromMillis(Date.now() - HIST_DAYS * 864e5 - 36e5);
+  for (let i = 0; i < 10; i++) {
+    const s = await coTimeout(coCol('log').where('ts', '<', old).limit(400).get({ source: 'server' }));
+    if (SY.st !== st) return;
+    if (s.size) { const b = SY.fs.batch(); s.docs.forEach(d => b.delete(d.ref)); await coTimeout(b.commit(), 60000); }
+    if (s.size < 400) { st.logPurge = Date.now(); sySaveState(); return; }
+  }
 }
 const histShow = e => (!S.hw || e.mid === S.hw) && (!S.hf || e.act === S.hf);
 const HIST_ACT = { new: ['ha creato', '+', 'green'], edit: ['ha modificato', '✎', 'blue'], del: ['ha eliminato', '✕', 'red'], back: ['ha recuperato', '↩', 'amber'] };
@@ -243,12 +252,12 @@ function histRow(e) {
     <div class="hist-h">${esc(new Date(e.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }))}</div></${link ? 'button' : 'div'}>`;
 }
 function viewHist() {
-  const all = [...(db.log || []), ...(HIST.items || [])], seen = new Set(), list = all.filter(e => !seen.has(e.id) && seen.add(e.id) && Date.now() - e.at < HIST_DAYS * 864e5 && histShow(e)).sort((a, b) => b.at - a.at);
+  const all = [...(db.log || []), ...(HIST.items || [])], seen = new Set(), list = all.filter(e => !seen.has(e.id) && seen.add(e.id) && !histOld(e) && histShow(e)).sort((a, b) => b.at - a.at);
   const days = new Map(); for (const e of list) { const d = iso(new Date(e.at)); if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
   const F = [['', 'Tutto'], ['del', 'Eliminati'], ['edit', 'Modificati'], ['new', 'Creati']];
   return {
     title: 'Cronologia',
-    html: `<div class="hint">Chi ha fatto cosa, e quando. La vedi <b>solo tu</b> e nessuno la può cambiare, nemmeno tu. Resta per un anno.</div>
+    html: `<div class="hint">Chi ha fatto cosa, e quando. La vedi <b>solo tu</b> e nessuno la può cambiare, nemmeno tu. Ogni modifica resta qui per <b>${HIST_DAYS} giorni</b>, poi si cancella per sempre.</div>
     <label style="margin:0 0 10px"><select data-histwho aria-label="Di chi">${opt('', S.hw || '', 'Tutta la squadra')}${team().members.map(m => opt(m.id, S.hw || '', m.name)).join('')}</select></label>
     <div class="seg">${F.map(([k, l]) => `<button class="${(S.hf || '') === k ? 'on' : ''}" data-a="histFilter" data-id="${k}">${l}</button>`).join('')}</div>
     ${HIST.err ? `<div class="hint" style="background:var(--red-soft)">${esc(HIST.err)}</div>` : ''}
