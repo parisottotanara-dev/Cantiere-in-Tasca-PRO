@@ -669,7 +669,7 @@ async function syLogout(silent) {
   }
   if (SY.user && syncOn() && !silent && navigator.onLine !== false) await Promise.race([coLogPush(SY.st, true), new Promise(r => setTimeout(r, 5000))]).catch(() => {}); // anche le ultime righe della cronologia
   const msg = n
-    ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
+    ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (${licLocked() ? 'la chiave è scaduta' : 'manca la rete'}). Se esci ora andranno perse: meglio aspettare ${licLocked() ? 'il rinnovo' : 'di avere campo'} e riprovare.`
     : 'I dati restano al sicuro nell\'account dell\'impresa e vengono tolti da questo telefono. Rientrando li ritrovi.';
   if (!silent && !(await askConfirm('Uscire dall\'account?', msg, n ? 'Esci comunque' : 'Esci dall\'account', 'Annulla'))) return;
   if (SY.st && SY.st.cid) coRemember(SY.st.uid, SY.st.cid); // per ritrovare subito l'impresa quando rientra
@@ -810,6 +810,7 @@ async function coWriteBatch(part, st) {
 async function syPush() {
   clearTimeout(SY.timer);
   if (!SY.user || !syncOn() || SY.linking || !dbReady || SY.gone) return;
+  if (licLocked()) { SY.pending = 0; syStatus('ok'); return; } // chiave scaduta: le modifiche di prima restano sul telefono e partono dopo il rinnovo
   if (SY.waiting > 0) { sySchedule(1500); return; } // prima si aspetta di aver ricevuto i dati dell'impresa
   if (SY.busy) { SY.dirty = true; return; }
   SY.busy = true; SY.dirty = false;
@@ -841,6 +842,7 @@ async function syPush() {
     if (st.owner) await coSyncMembers();
     await coLogPush(st);
     if (st.owner) histPurge(st).catch(() => {});
+    usoPush(st);
     if (SY.denied) { toast(`${SY.denied === 1 ? 'Una modifica non è stata accettata' : SY.denied + ' modifiche non sono state accettate'}: non hai il permesso.`); SY.denied = 0; }
     SY.lastOk = Date.now(); SY.err = ''; syStatus('ok');
   } catch (e) {
@@ -896,6 +898,7 @@ function syListen() {
   // senza rete Firebase risponde "dalla memoria" (vuota): quelle risposte non valgono, si aspetta il server
   const MD = { includeMetadataChanges: true };
   SY.unsubs.push(coDoc('members/' + st.uid).onSnapshot(MD, d => { if (SY.st === st && !d.metadata.fromCache) coMeDoc(d); }, () => {}));
+  SY.unsubs.push(SY.fs.doc('abilitate/' + st.cid).onSnapshot(MD, d => { if (live() && !d.metadata.fromCache && d.exists) licDoc(d.data()); }, () => {})); // scadenza della chiave
   if (st.owner) {
     SY.unsubs.push(coCol('members').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.joined.clear(); s.forEach(d => { const x = d.data(); if (x.mid === BOSS && d.id !== st.uid) { d.ref.delete().catch(() => {}); return; } SY.joined.set(x.mid, { uid: d.id, d: x }); }); coTeamRefresh(); sySchedule(800); }, () => {}));
     SY.unsubs.push(coCol('invites').onSnapshot(MD, s => { if (s.metadata.fromCache) return; SY.invites.clear(); s.forEach(d => { const x = d.data(); SY.invites.set(x.mid, { code: d.id, exp: x.exp ? x.exp.toMillis() : 0 }); }); coTeamRefresh(); }, () => {}));
@@ -1229,6 +1232,7 @@ function syStatusText() {
   if (SY.status === 'linking') return ['muted', 'Collegamento all\'account in corso…'];
   if (SY.status === 'signedout') return ['out', 'L\'accesso è scaduto: entra di nuovo con lo stesso account per riprendere la sincronizzazione.'];
   if (!SY.user) return ['muted', navigator.onLine === false ? 'Senza rete: la sincronizzazione riparte quando torna la connessione.' : 'Collegamento in corso…'];
+  if (licLocked()) return ['out', 'Chiave scaduta: i dati si vedono ma non si modificano. Ripartono appena viene rinnovata.'];
   if (SY.status === 'error') return ['out', 'Problema di sincronizzazione: ' + SY.err + ' Riprovo da solo.'];
   if (SY.status === 'sending' && SY.pending) return navigator.onLine === false
     ? ['amber', `Senza rete: ${SY.pending} modific${SY.pending === 1 ? 'a verrà inviata' : 'he verranno inviate'} appena torna la connessione.`]
@@ -1280,8 +1284,42 @@ Object.assign(A, {
 
 /** Avviso in cima a ogni pagina: impresa sospesa dal creatore dell'app */
 function offBanner() {
-  if (!SY.off || !syncOn()) return '';
+  if (!syncOn()) return '';
+  if (!SY.off) return licBanner();
   return `<div class="hint co-off"><b>⛔ Impresa sospesa dal creatore dell'app</b><br>Per ora non si sincronizza niente: i dati di questo telefono restano, ma gli altri non ricevono le modifiche. Contatta chi ti ha dato l'app.</div>`;
+}
+/* ---------- Scadenza della chiave (v30) ----------
+   Il proprietario dell'app la decide nel sito di gestione (abilitate/{cid}.fine). Senza "fine" la chiave non scade.
+   30 giorni prima lo vede il titolare; dopo la scadenza ci sono 15 giorni di tolleranza, poi sola lettura per tutti. */
+const LIC_GRACE = 15, LIC_WARN = 30;
+const licEnd = () => (syncOn() && SY.st.fine) || 0;
+const licLast = () => licEnd() + LIC_GRACE * 864e5;
+const licLocked = () => !!licEnd() && Date.now() > licLast();
+function licDoc(x) {
+  const st = SY.st, f = x.fine && x.fine.toMillis ? x.fine.toMillis() : 0;
+  if ((st.fine || 0) === f) return;
+  const was = licLocked(); st.fine = f; sySaveState(); coRendered();
+  if (was && !licLocked()) sySchedule(500);
+}
+const licDay = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+const licIl = (p, t) => { const l = [8, 11].includes(new Date(t).getDate()); return (p === 'il' ? (l ? 'l\'' : 'il ') : (l ? 'all\'' : 'al ')) + licDay(t); }; // l'8, l'11
+function licBanner() {
+  const f = licEnd(), now = Date.now(); if (!f) return '';
+  const chi = SY.st.owner ? 'Per rinnovarla contatta chi ti ha dato l\'app.' : 'Avvisa il titolare.';
+  if (licLocked()) return `<div class="hint co-off"><b>La chiave dell'impresa è scaduta ${licIl('il', f)}</b><br>Puoi vedere tutto e salvare una copia, ma non aggiungere o modificare. I dati sono al sicuro. ${chi}</div>`;
+  if (!SY.st.owner || now < f - LIC_WARN * 864e5) return '';
+  return `<div class="hint lockbar"><b>${now > f ? 'La chiave è scaduta' : 'La chiave scade'} ${licIl('il', f)}.</b> ${now > f ? `Puoi lavorare fino ${licIl('al', licLast())}, poi i dati si potranno solo vedere. ` : ''}${chi}</div>`;
+}
+/** Una volta al giorno: "oggi l'impresa ha usato l'app" e, dal titolare, quante persone sono iscritte. Nessun dato di lavoro */
+const USO_KEY = 'citpro.uso';
+async function usoPush(st) {
+  if (SY.usoNo) return;
+  const n = st.owner ? [...SY.joined.values()].filter(x => x.d.active !== false).length : 0, k = [st.cid, st.uid, today(), n].join('|');
+  try { if (localStorage.getItem(USO_KEY) === k) return; } catch (e) {}
+  const d = { ultimo: firebase.firestore.FieldValue.serverTimestamp() };
+  if (n) Object.assign(d, { persone: n, titolare: (st.name || '').slice(0, 200), email: st.email || '' });
+  try { await coTimeout(SY.fs.doc('uso/' + st.cid).set(d, { merge: true })); try { localStorage.setItem(USO_KEY, k); } catch (e) {} }
+  catch (e) { if (/permission/.test((e && e.code) || '')) SY.usoNo = true; } // regole del database di prima della v30: si riprova alla prossima apertura
 }
 /* ---------- Proprietario dell'app: codici di attivazione per le imprese clienti ----------
    Chi è in proprietari/{uid} (lo crea il proprietario una volta dalla console) crea qui i codici

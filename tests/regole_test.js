@@ -198,6 +198,32 @@ const LV = {
   await t('spunta: responsabile e operaio non la mettono', Promise.all([assertFails(setDoc(cons(capo, 's4'), sp('capo', {}, 'uCapo'))), assertFails(setDoc(cons(op, 's4'), sp('op1', {}, 'uOp')))]));
   await t('spunta: responsabile non la legge', assertFails(getDoc(cons(capo, 's1'))));
   await t('spunta: il titolare la mette e la legge', Promise.all([assertSucceeds(setDoc(cons(boss, 's5'), sp('titolare', { id: 's5' }, 'uBoss'))), assertSucceeds(getDoc(cons(boss, 's1')))]));
+  // ---------- v30: scadenza della chiave, uso, pagamenti ----------
+  {
+    const PP = 'CodiceDalProprietario789', TT = d => Timestamp.fromMillis(Date.now() + d * 864e5), uso = d => doc(d, 'uso', C), pag = (d, id) => doc(d, 'pagamenti', id);
+    const pg = (x = {}) => ({ cid: C, nome: 'Edil Rossi', che: 'PRO 5, un anno', eur: 290, il: TT(0), ts: serverTimestamp(), ...x });
+    await t('gestione: chiave annuale con scadenza', assertSucceeds(setDoc(doc(prop, 'abilitate', PP), { nome: 'E', attiva: true, creato: serverTimestamp(), tipo: 'anno', piano: 'PRO 5', persone: 5, fine: TT(365) })));
+    await t('gestione: tipo o scadenza sbagliati rifiutati', Promise.all([assertFails(updateDoc(doc(prop, 'abilitate', PP), { tipo: 'mese' })), assertFails(updateDoc(doc(prop, 'abilitate', PP), { fine: 'mai' }))]));
+    await t('il titolare non si allunga la scadenza', assertFails(updateDoc(doc(boss, 'abilitate', C), { fine: TT(999) })));
+    const nota = id => setDoc(doc(boss, 'companies', C, 'todo', id), item({ id }, ['*'], 'uBoss'));
+    await abil(C, { nome: 'prova', fine: TT(-15.5) }); await t('scaduta da 15 giorni: si scrive ancora', assertSucceeds(nota('lic1')));
+    await abil(C, { nome: 'prova', fine: TT(-17) });
+    await t('scaduta da 17 giorni: non si scrive più', Promise.all([assertFails(nota('lic2')), assertFails(setDoc(doc(boss, 'companies', C, 'att', 'lic_0'), { d: 'x', n: 1, i: 0, by: 'uBoss' })), assertFails(setDoc(doc(boss, 'companies', C, 'invites', 'ScadutaCodice1234567'), inv('op9', 'U', 'operaio', LV.op)))]));
+    await t('scaduta: si legge ancora tutto', Promise.all([assertSucceeds(getDoc(doc(boss, 'companies', C, 'todo', 'lic1'))), assertSucceeds(getDocs(collection(boss, 'companies', C, 'jobs')))]));
+    await abil(C); await t('rinnovata: si riprende a scrivere', assertSucceeds(nota('lic2')));
+    await t('uso: una persona segna solo il giorno', Promise.all([assertSucceeds(setDoc(uso(op), { ultimo: serverTimestamp() }, { merge: true }))]));
+    await t('uso: non può scrivere quante persone sono', assertFails(setDoc(uso(op), { ultimo: serverTimestamp(), persone: 1, titolare: 'x', email: 'op@x.it' }, { merge: true })));
+    await t('uso: il titolare scrive anche quante persone', assertSucceeds(setDoc(uso(boss), { ultimo: serverTimestamp(), persone: 3, titolare: 'Titolare', email: 'boss@x.it' }, { merge: true })));
+    await t('uso: poi la persona segna ancora il giorno', assertSucceeds(setDoc(uso(op), { ultimo: serverTimestamp() }, { merge: true })));
+    await t('uso: email falsa, giorno falso ed estranei rifiutati', Promise.all([assertFails(setDoc(uso(boss), { ultimo: serverTimestamp(), persone: 3, titolare: 'T', email: 'z@x.it' })), assertFails(setDoc(uso(op), { ultimo: TT(-3) }, { merge: true })), assertFails(setDoc(uso(estraneo), { ultimo: serverTimestamp() }, { merge: true }))]));
+    await t('uso: lo legge solo il proprietario dell\'app', Promise.all([assertSucceeds(getDocs(collection(prop, 'uso'))), assertFails(getDoc(uso(boss))), assertFails(getDocs(collection(boss, 'uso')))]));
+    await t('pagamenti: li segna, legge e cancella solo il proprietario dell\'app', assertSucceeds(setDoc(pag(prop, 'p1'), pg()).then(() => getDocs(collection(prop, 'pagamenti'))).then(() => setDoc(pag(prop, 'p2'), pg())).then(() => deleteDoc(pag(prop, 'p2')))));
+    await t('pagamenti: il titolare non li vede e non li scrive', Promise.all([assertFails(getDoc(pag(boss, 'p1'))), assertFails(getDocs(collection(boss, 'pagamenti'))), assertFails(setDoc(pag(boss, 'p3'), pg()))]));
+    await t('pagamenti: importo o impresa sbagliati, modifiche: rifiutati', Promise.all([assertFails(setDoc(pag(prop, 'p4'), pg({ eur: 0 }))), assertFails(setDoc(pag(prop, 'p5'), pg({ cid: 'nonesiste' }))), assertFails(updateDoc(pag(prop, 'p1'), { eur: 1 }))]));
+    await t('il proprietario dell\'app vede l\'elenco delle imprese', assertSucceeds(getDocs(collection(prop, 'companies'))));
+    await t('ma non lavori, clienti, persone, foto e cronologia', Promise.all([...['jobs', 'jobs_c', 'members', 'att', 'log', 'todo'].map(k => assertFails(getDocs(collection(prop, 'companies', C, k)))), assertFails(getDoc(doc(prop, 'companies', C, 'jobs/j1')))]));
+    await t('gli altri non vedono l\'elenco delle imprese', Promise.all([assertFails(getDocs(collection(boss, 'companies'))), assertFails(getDocs(collection(estraneo, 'companies')))]));
+  }
   // ---------- v29: termini accettati ----------
   const acc = (uid, email, x = {}) => ({ uid, versione: '2026-12-28', email, at: Date.now(), ts: serverTimestamp(), ...x }), ac = (d, id) => doc(d, 'accettazioni', id);
   await t('termini: ognuno accetta per sé', assertSucceeds(setDoc(ac(op, 'uOp_2026-12-28'), acc('uOp', 'op@x.it'))));

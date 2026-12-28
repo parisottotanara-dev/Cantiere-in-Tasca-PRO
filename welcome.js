@@ -13,7 +13,8 @@ function trialLeft() {
   return TRIAL_DAYS - Math.floor((Date.now() - s) / 864e5);
 }
 const trialActive = () => accountsOn() && !signedIn() && db.settings.trialStart && trialLeft() > 0;
-const isLocked = () => accountsOn() && !signedIn() && !!db.settings.trialStart && trialLeft() <= 0;
+const licOut = () => signedIn() && licLocked(); // chiave dell'impresa scaduta (sync.js)
+const isLocked = () => licOut() || (accountsOn() && !signedIn() && !!db.settings.trialStart && trialLeft() <= 0);
 const hasInvite = () => typeof coPendingInvite === 'function' && !!coPendingInvite();
 const hasPass = () => typeof coPendingPass === 'function' && !!coPendingPass(); // link per diventare il nuovo titolare
 // con l'account il mestiere arriva dall'impresa; chi ha aperto un invito vede subito "Entra"
@@ -89,6 +90,7 @@ function welcomeCheck() {
 
 /* ---------- Avvisi in cima alle pagine ---------- */
 function trialBanner(isMain) {
+  if (licOut()) return ''; // l'avviso è in offBanner()
   if (isLocked()) return `<div class="hint lockbar"><b>La prova gratuita è finita.</b> Puoi vedere i tuoi dati e salvarne una copia (Riepilogo → Salva backup).
     Per continuare a lavorare crea un account gratuito: tutti i dati di questo dispositivo vengono portati nell'account.
     <button class="btn solid full" data-a="trialSignup">Crea un account o accedi</button></div>`;
@@ -98,6 +100,7 @@ function trialBanner(isMain) {
   return `<div class="trialbar"><span>Prova gratuita: ${n === 1 ? 'ultimo giorno' : `ancora <b>${n}</b> giorni`}</span><button class="link small" data-a="trialSignup">Crea l'account</button></div>`;
 }
 function signupChoice() {
+  if (licOut()) { toast('Chiave scaduta: i dati si possono solo vedere'); return Promise.resolve(''); }
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'ask-wrap';
@@ -123,7 +126,7 @@ function signupChoice() {
 const READ_OK = /^(tab|homeOpen|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|hist\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
 /** Chiamata dal gestore dei tocchi: true = azione bloccata */
 function lockGuard(action) {
-  if (!isLocked() || READ_OK.test(action)) return false;
+  if (!isLocked() || (READ_OK.test(action) && !(licOut() && /^(importJson|syRestorePre)$/.test(action)))) return false;
   signupChoice();
   return true;
 }

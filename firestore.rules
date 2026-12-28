@@ -35,6 +35,11 @@ service cloud.firestore {
                                         all'impresa: diventa l'id dell'impresa (companies/{cid}).
                                         Campo facoltativo attiva: false = impresa sospesa (i dati restano).
                                         Li può creare e sospendere anche dall'app chi è in proprietari/{uid}.
+                                        Pacchetto (v30, facoltativi): tipo ('anno', 'una', 'gratis'), piano, persone, fine (scadenza della
+                                        chiave annuale), assist (fine dell'assistenza). 16 giorni dopo "fine" non si scrive più: si legge soltanto
+       uso/{cid}                        quanto è usata un'impresa: { ultimo, persone, titolare, email }. Solo numeri e giorno, mai i lavori.
+                                        Lo scrive l'app una volta al giorno; lo legge solo il proprietario dell'app
+       pagamenti/{id}                   pagamenti ricevuti, segnati a mano: li vede e li scrive solo il proprietario dell'app
        passaggi/{code}                  cambio del titolare (account perso, impresa ceduta): lo crea SOLO il proprietario
                                         dell'app; chi apre il link diventa titolare. Vale una volta, 48 ore. Resta
                                         scritto chi lo ha usato e quando: { cid, nome, exp, usato, da, email }
@@ -45,6 +50,8 @@ service cloud.firestore {
     // l'impresa è stata abilitata dal proprietario dell'app e non è sospesa
     function abilPath(cid) { return /databases/$(database)/documents/abilitate/$(cid); }
     function enabled(cid) { return exists(abilPath(cid)) && get(abilPath(cid)).data.get('attiva', true) != false; }
+    // chiave non scaduta (senza "fine" non scade mai). L'app si ferma dopo 15 giorni di tolleranza, qui 16: così un orologio storto non fa perdere modifiche
+    function aperta(cid) { return !('fine' in get(abilPath(cid)).data) || request.time < get(abilPath(cid)).data.fine + duration.value(16, 'd'); }
     function company(cid) { return get(/databases/$(database)/documents/companies/$(cid)).data; }
     function isOwner(cid) { return signed() && company(cid).owner == request.auth.uid; }
     function memberPath(cid) { return /databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid); }
@@ -131,8 +138,9 @@ service cloud.firestore {
 
     match /companies/{cid} {
       allow read: if active(cid);
+      allow get, list: if appOwner(); // solo la scheda (nome, titolare, data): i dati dell'impresa restano chiusi
       // si apre un'impresa solo con un codice di attivazione dato dal proprietario dell'app (chi la apre ne diventa il titolare)
-      allow create: if signed() && enabled(cid)
+      allow create: if signed() && enabled(cid) && aperta(cid)
         && request.resource.data.keys().hasOnly(['name', 'owner', 'created'])
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
@@ -201,7 +209,7 @@ service cloud.firestore {
         // si apre solo conoscendo il codice; l'elenco lo vede solo il titolare
         allow get: if signed() && (isOwner(cid) || code.size() >= 20);
         allow list: if isOwner(cid);
-        allow create, update: if isOwner(cid) && enabled(cid)
+        allow create, update: if isOwner(cid) && enabled(cid) && aperta(cid)
           && code.matches('^[A-Za-z0-9]{20,64}$')
           && request.resource.data.keys().hasOnly(['mid', 'name', 'role', 'lv', 'exp'])
           && request.resource.data.mid is string && request.resource.data.mid != 'titolare'
@@ -221,7 +229,7 @@ service cloud.firestore {
         allow get: if active(cid);
         allow list: if isOwner(cid);
         // una foto già caricata la può sostituire solo chi l'ha messa
-        allow create, update: if active(cid) && (resource == null || resource.data.by == request.auth.uid)
+        allow create, update: if active(cid) && aperta(cid) && (resource == null || resource.data.by == request.auth.uid)
           && doc.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,4}$')
           && request.resource.data.keys().hasOnly(['d', 'n', 'i', 'by'])
           && request.resource.data.d is string && request.resource.data.d.size() <= 700000
@@ -241,7 +249,7 @@ service cloud.firestore {
       // ----- Le schede (una raccolta per tipo) -----
       match /{kind}/{id} {
         allow read: if active(cid) && canRead(cid, kind);
-        allow create, update: if active(cid) && validItem(id) && author() && canWrite(cid, kind);
+        allow create, update: if active(cid) && aperta(cid) && validItem(id) && author() && canWrite(cid, kind);
         allow delete: if false; // si elimina con il segnaposto "del", così sparisce anche dagli altri telefoni
       }
     }
@@ -260,10 +268,41 @@ service cloud.firestore {
       allow list: if appOwner();
       allow create, update: if appOwner()
         && cid.matches('^[A-Za-z0-9]{20,64}$')
-        && request.resource.data.keys().hasOnly(['nome', 'attiva', 'creato'])
+        && request.resource.data.keys().hasOnly(['nome', 'attiva', 'creato', 'tipo', 'piano', 'persone', 'fine', 'assist'])
         && request.resource.data.nome is string && request.resource.data.nome.size() <= 200
-        && (!('attiva' in request.resource.data) || request.resource.data.attiva is bool);
+        && (!('attiva' in request.resource.data) || request.resource.data.attiva is bool)
+        && request.resource.data.get('tipo', 'una') in ['anno', 'una', 'gratis']
+        && request.resource.data.get('piano', '') is string && request.resource.data.get('piano', '').size() <= 40
+        && request.resource.data.get('persone', 1) is int
+        && (!('fine' in request.resource.data) || request.resource.data.fine is timestamp)
+        && (!('assist' in request.resource.data) || request.resource.data.assist is timestamp);
       allow delete: if false;
+    }
+
+    // Uso di un'impresa: chi lavora segna solo il giorno, il titolare anche quante persone sono iscritte
+    match /uso/{cid} {
+      allow get, list: if appOwner();
+      allow create, update: if active(cid) && request.resource.data.ultimo == request.time
+        && request.resource.data.keys().hasOnly(['ultimo', 'persone', 'titolare', 'email'])
+        && ((resource == null && request.resource.data.keys().hasOnly(['ultimo']))
+          || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimo']))
+          || (isOwner(cid) && request.resource.data.persone is int && request.resource.data.persone >= 0
+            && request.resource.data.titolare is string && request.resource.data.titolare.size() <= 200
+            && request.resource.data.email == request.auth.token.get('email', '')));
+      allow delete: if false;
+    }
+
+    // Pagamenti ricevuti, segnati a mano nel sito di gestione: solo il proprietario dell'app. Uno sbagliato si cancella e si rifà
+    match /pagamenti/{id} {
+      allow read, delete: if appOwner();
+      allow create: if appOwner()
+        && request.resource.data.keys().hasOnly(['cid', 'nome', 'che', 'eur', 'il', 'ts'])
+        && request.resource.data.cid is string && exists(abilPath(request.resource.data.cid))
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 200
+        && request.resource.data.che is string && request.resource.data.che.size() <= 200
+        && request.resource.data.eur is number && request.resource.data.eur > 0
+        && request.resource.data.il is timestamp && request.resource.data.ts == request.time;
+      allow update: if false;
     }
 
     // Cambio del titolare: il codice lo crea e lo ritira solo il proprietario dell'app; usato una volta, resta come ricevuta
