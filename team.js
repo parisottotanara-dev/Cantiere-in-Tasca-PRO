@@ -107,7 +107,7 @@ const ACT_PERM = (() => {
   set('openDico shareDico downloadDico', ['dico', 1]);
   set('dicoNew dicoFromJob dicoFromBolla dicoEdit dicoDraw dicoSchemaOpen dicoProgDel dicoDep dicoReplace', ['dico', 2]);
   set('dicoSignTech dicoSignDich dicoIssue dicoDel', ['dico', 3]);
-  set('bizForm dicoBizForm exportJson importJson wipe tradePick syRestorePre teamOpen memberNew roleNew trashOpen trashBack trashEmpty', BOSS); // entrare, uscire e sincronizzare: sempre permesso a tutti
+  set('bizForm dicoBizForm exportJson importJson wipe tradePick syRestorePre teamOpen memberNew roleNew trashOpen trashBack trashEmpty histOpen histFilter histMore', BOSS); // entrare, uscire e sincronizzare: sempre permesso a tutti
   return m;
 })();
 const LAV_MODE_PERM = { preventivi: 'preventivi', bolle: 'bolle', manut: 'manut', dico: 'dico' };
@@ -198,6 +198,7 @@ const lvlText = (k, n) => (PERM_AREAS.find(a => a.k === k) || { l: [] }).l[n] ||
 function viewTeamPage(page) {
   const [kind, id] = String(page).split(':');
   if (kind === 'trash') return viewTrash();
+  if (kind === 'hist') return viewHist();
   if (kind === 'hours') return viewHours(id);
   if (kind === 'member' && member(id)) return viewMember(member(id));
   if (kind === 'role' && roleOf(id)) return viewRole(roleOf(id));
@@ -345,6 +346,7 @@ function viewProfile() {
     title: 'Profilo',
     html: `${profileCard()}
     ${hoursBtn()}
+    <p class="muted small" style="margin:-6px 4px 14px">Il titolare può vedere la cronologia delle modifiche che ognuno fa nell'app.</p>
     <div class="sec">Promemoria</div>
     <div class="card"><button class="btn full" data-a="notifForm">🔔 Promemoria: impostazioni</button></div>
     ${typeof syncCard === 'function' ? syncCard() : ''}

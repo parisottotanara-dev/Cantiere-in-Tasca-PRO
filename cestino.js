@@ -19,8 +19,9 @@ const trashOld = at => Date.now() - (at || 0) > TRASH_DAYS * 864e5;
 function withTrash(fn, all) {
   const before = TRASH_KINDS.map(k => [k, (db[k] || []).slice()]);
   const refs = TRASH_REFS.flatMap(([k, f, to]) => (db[k] || []).filter(r => r[f]).map(r => ({ k, f, to, r, id: r[f] })));
-  const keep = db.trash || [];
+  const keep = db.trash || [], log = db.log;
   fn();
+  db.log = log; // "Cancella tutto" e il ripristino di un backup non toccano la cronologia
   const at = Date.now(), grp = uid(), by = me().name || '', out = [];
   for (const [kind, list] of before) {
     const now = new Set((db[kind] || []).map(r => r.id));
@@ -79,6 +80,7 @@ function viewTrash() {
 }
 function trashRestore(items) {
   let n = 0;
+  if (typeof histBack === 'function') histBack(items);
   for (const x of items) {
     if ((db[x.kind] || []).some(r => r.id === x.id)) continue;
     const r = Object.assign({}, x.rec), d = r._del || {}; delete r._del;

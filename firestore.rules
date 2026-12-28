@@ -120,6 +120,15 @@ service cloud.firestore {
         || (k == 'dico' && ge(cid, 'dico', 2));
     }
 
+    // ----- cronologia: ognuno aggiunge righe a suo nome (mid per primo nel testo); la legge solo il titolare e nessuno la cambia -----
+    function logMine(cid) {
+      let d = request.resource.data;
+      return !d.del && d.crew.size() == 0 && d.j.size() < 30000
+        && (resource == null || resource.data.j == d.j) // rimandare la stessa riga (rete caduta a metà) non è un errore
+        && ((isOwner(cid) && d.j.matches('(?s)^\\{"mid":"titolare",.*'))
+          || (!isOwner(cid) && d.j.matches('(?s)^\\{"mid":"' + meData(cid).mid + '",.*')));
+    }
+
     match /companies/{cid} {
       allow read: if active(cid);
       // si apre un'impresa solo con un codice di attivazione dato dal proprietario dell'app (chi la apre ne diventa il titolare)
@@ -220,6 +229,13 @@ service cloud.firestore {
           && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < request.resource.data.n
           && author();
         allow delete: if isOwner(cid) || (active(cid) && resource.data.by == request.auth.uid);
+      }
+
+      // ----- Cronologia delle modifiche (dopo un anno il titolare la può svuotare) -----
+      match /log/{id} {
+        allow read: if active(cid) && isOwner(cid);
+        allow create, update: if active(cid) && validItem(id) && author() && logMine(cid);
+        allow delete: if active(cid) && isOwner(cid) && resource.data.ts < request.time - duration.value(365, 'd');
       }
 
       // ----- Le schede (una raccolta per tipo) -----

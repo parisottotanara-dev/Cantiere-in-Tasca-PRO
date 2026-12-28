@@ -198,6 +198,24 @@ const LV = {
   await t('spunta: responsabile e operaio non la mettono', Promise.all([assertFails(setDoc(cons(capo, 's4'), sp('capo', {}, 'uCapo'))), assertFails(setDoc(cons(op, 's4'), sp('op1', {}, 'uOp')))]));
   await t('spunta: responsabile non la legge', assertFails(getDoc(cons(capo, 's1'))));
   await t('spunta: il titolare la mette e la legge', Promise.all([assertSucceeds(setDoc(cons(boss, 's5'), sp('titolare', { id: 's5' }, 'uBoss'))), assertSucceeds(getDoc(cons(boss, 's1')))]));
+  // ---------- v26: cronologia ----------
+  const riga = (mid, by, x = {}, extra = {}) => ({ j: JSON.stringify(Object.assign({ mid, id: 'l1', at: 1766680000000, who: 'Giù "x"', act: 'del', kind: 'bolle', rec: 'b1', t: 'N. 1\nriga' }, x)), ts: serverTimestamp(), del: false, crew: [], by, ...extra }), lg = (d, id) => doc(d, 'companies', C, 'log', id);
+  await t('cronologia: l\'operaio aggiunge una riga a suo nome', assertSucceeds(setDoc(lg(op, 'l1'), riga('op1', 'uOp'))));
+  await t('cronologia: rimandarla uguale non è un errore', assertSucceeds(setDoc(lg(op, 'l1'), riga('op1', 'uOp'))));
+  await t('cronologia: anche amministrazione, responsabile e titolare', Promise.all([assertSucceeds(setDoc(lg(amm, 'l2'), riga('amm', 'uAmm'))), assertSucceeds(setDoc(lg(capo, 'l3'), riga('capo', 'uCapo'))), assertSucceeds(setDoc(lg(boss, 'l4'), riga('titolare', 'uBoss')))]));
+  await t('cronologia: non a nome di un altro', assertFails(setDoc(lg(op, 'l5'), riga('capo', 'uOp'))));
+  await t('cronologia: non a nome del titolare', assertFails(setDoc(lg(op, 'l5'), riga('titolare', 'uOp'))));
+  await t('cronologia: nemmeno il titolare a nome di un altro', assertFails(setDoc(lg(boss, 'l5'), riga('op1', 'uBoss'))));
+  await t('cronologia: non con l\'accesso di un altro', assertFails(setDoc(lg(op, 'l5'), riga('op1', 'uCapo'))));
+  await t('cronologia: chi l\'ha scritta non la cambia', assertFails(setDoc(lg(op, 'l1'), riga('op1', 'uOp', { t: 'altro' }))));
+  await t('cronologia: il titolare non la cambia', assertFails(setDoc(lg(boss, 'l1'), riga('titolare', 'uOp'))));
+  await t('cronologia: nessuno la segna eliminata', Promise.all([assertFails(setDoc(lg(op, 'l1'), riga('op1', 'uOp', {}, { del: true }))), assertFails(setDoc(lg(boss, 'l4'), riga('titolare', 'uBoss', {}, { del: true })))]));
+  await t('cronologia: la legge il titolare', Promise.all([assertSucceeds(getDoc(lg(boss, 'l1'))), assertSucceeds(getDocs(collection(boss, 'companies', C, 'log')))]));
+  await t('cronologia: gli altri no, nemmeno la propria riga', Promise.all([assertFails(getDoc(lg(op, 'l1'))), assertFails(getDocs(collection(amm, 'companies', C, 'log'))), assertFails(getDocs(collection(capo, 'companies', C, 'log'))), assertFails(getDoc(lg(estraneo, 'l1')))]));
+  await t('cronologia: un estraneo non scrive', assertFails(setDoc(lg(estraneo, 'l6'), riga('op1', 'uX'))));
+  await t('cronologia: una riga recente non si cancella', Promise.all([assertFails(deleteDoc(lg(boss, 'l1'))), assertFails(deleteDoc(lg(op, 'l1')))]));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'companies', C, 'log', 'vecchia'), { j: '{}', ts: Timestamp.fromMillis(Date.now() - 366 * 864e5), del: false, crew: [], by: 'uOp' }));
+  await t('cronologia: dopo un anno la toglie solo il titolare', assertFails(deleteDoc(lg(op, 'vecchia'))).then(() => assertSucceeds(deleteDoc(lg(boss, 'vecchia')))));
   await t('emessa: il titolare può', assertSucceeds(setDoc(doc(boss, 'companies', C, 'fatture/f9'), fatt('emessa'))));
   {
     const P = 'PassaggioSegreto123456789', pd = (cid, h = 48) => ({ cid, nome: 'Edil Rossi', exp: Timestamp.fromMillis(Date.now() + h * 36e5) });

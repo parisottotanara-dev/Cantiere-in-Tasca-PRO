@@ -609,7 +609,7 @@ async function coLink(u) {
 async function syClearDevice() {
   const keep = { trade: db.settings.trade, trialStart: db.settings.trialStart, hideInstall: db.settings.hideInstall };
   const att = allAttIds();
-  db = normalize(); Object.assign(db.settings, keep);
+  db = normalize(); Object.assign(db.settings, keep); histReset();
   save();
   for (const id of att) { idbDel('att:' + id).catch(() => {}); idbDel('th:' + id).catch(() => {}); }
   if (typeof phThumbs !== 'undefined') phThumbs.clear();
@@ -621,6 +621,7 @@ async function syLogout(silent) {
     await Promise.race([syPush(), new Promise(r => setTimeout(r, 8000))]);
     n = SY.user && syncOn() ? syChanges().length : 0;
   }
+  if (SY.user && syncOn() && !silent && navigator.onLine !== false) await Promise.race([coLogPush(SY.st, true), new Promise(r => setTimeout(r, 5000))]).catch(() => {}); // anche le ultime righe della cronologia
   const msg = n
     ? `ATTENZIONE: ${n} modific${n === 1 ? 'a non è ancora stata inviata' : 'he non sono ancora state inviate'} all'impresa (manca la rete). Se esci ora andranno perse: meglio aspettare di avere campo e riprovare.`
     : 'I dati restano al sicuro nell\'account dell\'impresa e vengono tolti da questo telefono. Rientrando li ritrovi.';
@@ -743,7 +744,7 @@ async function coWriteTx([p, v], st) {
     }), 30000);
   } catch (e) { if (!/permission/.test((e && e.code) || '')) throw e; SY.denied++; return; }
   st.h[p] = out.h; st.by[p] = by; coCsSet(p, out.crew); coSetBase(p, out.j);
-  if (merged) { const cur = coCur(kind, id); if (cur) { coPutPart(kind, sub, cur, merged); SY.merged = true; } }
+  if (merged) { const cur = coCur(kind, id); if (cur) { histScan(); coPutPart(kind, sub, cur, merged); histMark(kind, id); SY.merged = true; } }
 }
 /** Invio di un gruppo in un colpo solo: false se il database ne ha rifiutato qualcuno */
 async function coWriteBatch(part, st) {
@@ -792,6 +793,7 @@ async function syPush() {
       sySaveState();
     }
     if (st.owner) await coSyncMembers();
+    await coLogPush(st);
     if (SY.denied) { toast(`${SY.denied === 1 ? 'Una modifica non è stata accettata' : SY.denied + ' modifiche non sono state accettate'}: non hai il permesso.`); SY.denied = 0; }
     SY.lastOk = Date.now(); SY.err = ''; syStatus('ok');
   } catch (e) {
@@ -830,7 +832,7 @@ function syListen() {
   syUnlisten();
   if (!SY.user || !syncOn() || SY.gone) return;
   const st = SY.st, subs = coReadSubs(), first = new Set(), gen = (SY.gen = (SY.gen || 0) + 1);
-  if (!st.owner) coPrune(subs);
+  if (!st.owner) { histScan(); coPrune(subs); histReset(); }
   st.since = st.since || {}; st.full = st.full || {};
   SY.listening = coListenKey(subs);
   SY.waiting = subs.length + 1;
@@ -916,7 +918,7 @@ function coSettingsDoc(d) {
   let o; try { o = JSON.parse(x.j); } catch (e) { return; }
   if (!o || typeof o !== 'object' || !recSafe(o)) return;
   if (st.owner && st.h[p] !== undefined && coH(coJson(coSettings()), ['*']) !== st.h[p]) return; // cambiate qui e non ancora inviate
-  coApplySettings(o); st.h[p] = rh; sySaveState();
+  histScan(); coApplySettings(o); histMark('settings'); st.h[p] = rh; sySaveState();
   if (st.owner && SY.claim) { // appena diventato titolare: nella squadra il titolare prende il suo nome
     const c = SY.claim, bm = bossMember(), o1 = c.old && member(c.old); SY.claim = null;
     if (bm) Object.assign(bm, { name: (o1 && o1.name) || c.name, email: c.email, phone: (o1 && o1.phone) || '' });
@@ -996,12 +998,14 @@ function coDrop(kind, id) {
   const cur = coCur(kind, id); if (!cur) return 0;
   db[kind] = db[kind].filter(r => r !== cur);
   for (const s of coSubs(kind)) { delete SY.st.h[s + '/' + id]; SY.parts.delete(s + '/' + id); coSetBase(s + '/' + id, null); }
+  histMark(kind, id);
   return 1;
 }
 function coApply(sub, snap, isFirst, partial) {
   if (!dbReady) { setTimeout(() => coApply(sub, snap, isFirst, partial), 300); return; }
   const st = SY.st, h = st.h, kind = coKindOf(sub), fields = coFields(sub), needAtt = [], seen = new Set();
   let changed = 0;
+  histScan(); // prima si annotano le modifiche fatte qui, poi si applicano quelle degli altri
   // al primo arrivo si guarda tutto l'elenco (le risposte "dalla memoria" sono state saltate)
   const changes = isFirst ? snap.docs.map(doc => ({ type: 'added', doc })) : snap.docChanges();
   for (const ch of changes) {
@@ -1053,6 +1057,7 @@ function coApply(sub, snap, isFirst, partial) {
     }
     h[p] = rh; coSetBase(p, x.j); changed++;
   }
+  histMarkAll(kind, seen);
   // una volta a settimana il titolare riceve l'elenco intero: si svuota quello che è nel cestino da più di 30 giorni
   if (isFirst && !partial && sub === kind && st.owner) {
     const old = snap.docs.map(d => coTrashItem(kind, d)).filter(x => x && trashOld(x.at)); if (old.length) setTimeout(() => { if (SY.st === st) trashPurge(old).catch(() => {}); }, 5000);
@@ -1218,7 +1223,7 @@ Object.assign(A, {
   syRestorePre: async () => {
     let p = null; try { p = JSON.parse(await idbGet('presync') || 'null'); } catch (e) {}
     if (!p || !p.data) { alert('Copia non trovata.'); return; }
-    const d = normalize(p.data);
+    const d = normalize(p.data); d.log = db.log;
     if (!(await askConfirm('Ripristinare i dati di prima dell\'accesso?', `Tornano i dati che c'erano su questo telefono il ${new Date(p.at).toLocaleString('it-IT')} (${d.jobs.length} lavori, ${d.fatture.length} fatture).`
       + (syncOn() ? ' Essendo collegato all\'impresa, anche gli altri telefoni li riceveranno.' : ''), 'Ripristina', 'Annulla'))) return;
     const keep = { lastBackup: db.settings.lastBackup, hideInstall: db.settings.hideInstall, owner: db.settings.owner, team: db.settings.team };

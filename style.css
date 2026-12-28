@@ -388,6 +388,15 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .tier-path{font-weight:600;margin:2px 0 8px;line-height:1.5}
 .co-off{background:var(--red-soft,#fde8e8);border:1px solid var(--red)} .co-off b{color:var(--red)}
 
+/* Cronologia */
+.hist{align-items:flex-start;gap:10px;font-weight:400}
+.hist .main{overflow-wrap:anywhere;line-height:1.35}
+.hist-i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;background:var(--accent-soft);color:var(--accent)}
+.hist-i.green{background:var(--green-soft);color:var(--green)} .hist-i.red{background:var(--red-soft);color:var(--red)} .hist-i.amber{background:var(--amber-soft);color:var(--amber)}
+.hist-t{font-weight:600;margin-top:1px}
+.hist-c{font-size:14px;margin-top:3px;color:var(--muted)} .hist-c b{color:var(--text);font-weight:600}
+.hist-h{flex:none;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:3px}
+
 /* Inizio: i 6 blocchi */
 .hb-d{margin:-4px 0 12px;color:var(--muted)}
 .hb{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-auto-rows:minmax(124px,calc((100dvh - 330px)/3))}

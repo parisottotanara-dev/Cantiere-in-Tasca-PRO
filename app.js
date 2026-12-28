@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -91,6 +91,7 @@ function normalize(d) {
     manut: Array.isArray(d.manut) ? d.manut : [],
     dico: Array.isArray(d.dico) ? d.dico : [],
     trash: Array.isArray(d.trash) ? d.trash : [], // cestino (cestino.js): resta su questo telefono, non si sincronizza
+    log: Array.isArray(d.log) ? d.log : [], // cronologia (cronologia.js): con l'account è solo la posta in uscita
     settings: Object.assign({ lastBackup: null, hideInstall: false }, d.settings || {})
   };
 }
@@ -136,6 +137,7 @@ let saveFailed = false, dbReady = true, saveTimer = null, clientsCache = null;
 function save() {
   clearTimeout(saveTimer); saveTimer = null;
   if (!dbReady) return; // dati non ancora caricati: non sovrascrivere l'archivio con dati vuoti
+  if (typeof histSave === 'function') histSave(); // cronologia: che cosa è cambiato rispetto a prima
   db.savedAt = Date.now();
   clientsCache = null; // la rubrica clienti si ricalcola alla prossima apertura
   const json = JSON.stringify(db);
@@ -168,7 +170,7 @@ async function recover() {
     if (document.querySelector('.sheet-wrap')) return;
     if ((d.savedAt || 0) > (db.savedAt || 0) || (localEmpty && (d.jobs.length || d.materials.length || d.moves.length))) {
       const wasReady = dbReady;
-      db = d; dbReady = true;
+      db = d; dbReady = true; if (typeof histReset === 'function') histReset();
       if (raw.length < LS_MAX) try { localStorage.setItem(KEY, raw); } catch (e) {}
       if (!document.querySelector('.sheet-wrap')) render();
       if (wasReady) toast('Dati recuperati');
@@ -663,7 +665,7 @@ function viewRiepilogo() {
       <div class="stat"><div class="l">Ore di lavoro</div><div class="v">${fmtMin(s.minutes)}</div></div>
       <div class="stat"><div class="l">Da incassare</div><div class="v" style="color:var(--amber)">${eur(s.unpaid)}</div></div>
     </div>
-    ${hoursBtn()}
+    ${hoursBtn()}${histBtn()}
     <div class="card"><h3>Dettaglio</h3>
       <div class="kv"><span>Incassi da lavori</span><span class="in">${eur(s.paidIn)}</span></div>
       <div class="kv"><span>Altre entrate</span><span class="in">${eur(s.otherIn)}</span></div>
@@ -1232,7 +1234,7 @@ const A = {
   exportJson: async () => {
     const att = {};
     for (const id of allAttIds()) { try { const d = await idbGet('att:' + id); if (d) att[id] = d; } catch (e) {} }
-    const ok = await shareFile(`backup-cantiere-${stamp()}.json`, JSON.stringify(Object.assign({}, db, { attData: att })), 'application/json');
+    const ok = await shareFile(`backup-cantiere-${stamp()}.json`, JSON.stringify(Object.assign({}, db, { attData: att, log: [] })), 'application/json');
     if (ok) { db.settings.lastBackup = Date.now(); save(); render(); }
   },
   importJson: () => $('#importFile').click(),
@@ -1477,4 +1479,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60000);
 setTimeout(() => checkUpdate(true), 3000);
 if (dbReady) { render(); recover(); }
-else { $('#main').innerHTML = '<div class="empty">Caricamento dei dati…</div>'; recover().finally(() => { dbReady = true; render(); }); }
+else { $('#main').innerHTML = '<div class="empty">Caricamento dei dati…</div>'; recover().finally(() => { dbReady = true; if (typeof histReset === 'function' && !HIST.map) histReset(); render(); }); }
