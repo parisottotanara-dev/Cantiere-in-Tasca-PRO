@@ -216,7 +216,7 @@ async function syOnUser(u) {
   // (I telefoni già collegati prima della v10 continuano a funzionare.)
   if (syNeedsVerify(u) && !(syncOn() && SY.st.uid === u.uid)) { syVerifySheet(u); return; }
   closeSyVerify();
-  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite() && !coPendingPass()) { syStatus('ok'); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
+  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite() && !coPendingPass()) { syStatus('ok'); termsSend(u); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
   if (SY.st && SY.st.uid !== u.uid) { SY.st = null; await sySaveState(true); } // un account diverso da prima
   await coLink(u);
 }
@@ -348,6 +348,48 @@ function syVerifySheet(u) {
 }
 // Quando si torna nell'app dopo aver toccato il link nell'email, si controlla da soli
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.querySelector('.sy-verify')) syVerifyCheck(true); });
+
+/* ---------- Termini e condizioni: si accettano al primo accesso ----------
+   Vale per ogni persona (titolare o invitata), prima di entrare in un'impresa. Resta scritto in accettazioni/{uid}_{versione}
+   chi ha accettato e quando: si aggiunge e basta. Se termini.html cambia in modo importante, cambiare TERMS_V con la nuova
+   data: al prossimo accesso da un telefono nuovo (o dopo un'uscita) li fa accettare di nuovo. */
+const TERMS_V = '2026-12-28', TERMS_KEY = 'citpro.termini';
+const termsSaved = u => { try { const x = JSON.parse(localStorage.getItem(TERMS_KEY) || 'null'); return x && x.uid === u.uid && x.v === TERMS_V ? x : null; } catch (e) { return null; } };
+const termsKeep = x => { try { localStorage.setItem(TERMS_KEY, JSON.stringify(x)); } catch (e) {} };
+const termsDoc = u => SY.fs.doc('accettazioni/' + u.uid + '_' + TERMS_V);
+/** Manda la ricevuta. Se manca la rete, o il database ha ancora le regole di prima, riprova alla prossima apertura */
+async function termsSend(u) {
+  const x = termsSaved(u); if (!x || x.sent) return;
+  try { await coTimeout(termsDoc(u).set({ uid: u.uid, versione: TERMS_V, email: u.email || '', at: x.at, ts: firebase.firestore.FieldValue.serverTimestamp() }), 8000); }
+  catch (e) { try { const d = await coTimeout(termsDoc(u).get({ source: 'server' }), 8000); if (!d.exists) return; } catch (y) { return; } }
+  termsKeep(Object.assign(x, { sent: true }));
+}
+/** true = già accettati o accettati adesso */
+async function termsOk(u) {
+  if (termsSaved(u)) { termsSend(u); return true; }
+  try { const d = await coTimeout(termsDoc(u).get({ source: 'server' }), 8000); if (d.exists) { termsKeep({ uid: u.uid, v: TERMS_V, at: d.data().at, sent: true }); return true; } } catch (e) {}
+  const yes = await new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = 'ask-wrap sy-terms'; el.dataset.updOk = '1'; // si può ricaricare per aggiornare: dopo il riavvio ricompare
+    el.innerHTML = `<div class="ask" role="alertdialog" aria-label="Termini e condizioni"><h2>Termini e condizioni</h2>
+      <p>In breve:</p>
+      <ul class="terms-l">
+        <li><b>Che cosa si paga:</b> la <b>chiave</b>, cioè il codice di attivazione dato all'impresa. Fa usare l'app per il tempo scritto nel contratto; l'app non si compra.</li>
+        <li><b>Ti ha invitato un'impresa?</b> Non paghi niente.</li>
+        <li><b>Documenti:</b> controllali sempre prima di usarli. L'app non invia le fatture elettroniche.</li>
+        <li><b>Per lavoro:</b> l'app è per imprese e artigiani, non per uso privato.</li></ul>
+      <p class="small">Leggi tutto: <a href="termini.html" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Termini e condizioni</a> · <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Privacy</a></p>
+      <label class="check" style="text-align:left;margin:10px 0 0"><input type="checkbox" data-c> Ho letto e accetto i Termini e condizioni</label>
+      <button type="button" class="btn solid full" data-ok disabled>Accetto e continuo</button>
+      <button type="button" class="link small" data-no style="display:block;margin:14px auto 0">Non accetto: esci dall'account</button></div>`;
+    document.body.appendChild(el);
+    const ok = el.querySelector('[data-ok]'), done = v => { el.remove(); resolve(v); };
+    el.querySelector('[data-c]').onchange = e => { ok.disabled = !e.target.checked; };
+    ok.onclick = () => done(true); el.querySelector('[data-no]').onclick = () => done(false);
+  });
+  if (yes) { termsKeep({ uid: u.uid, v: TERMS_V, at: Date.now(), sent: false }); termsSend(u); }
+  return yes;
+}
 
 /* ---------- Invito ricevuto con un link ---------- */
 function coPendingInvite() {
@@ -504,7 +546,7 @@ async function coAskStart(u) {
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
       <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
       <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
-      ${own ? `<p class="small">🔑 Sei il proprietario dell'app: <b>a te il codice non serve</b>.</p>` : `<label style="text-align:left">Codice di attivazione<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label>`}
+      ${own ? `<p class="small">🔑 Sei il proprietario dell'app: <b>a te il codice non serve</b>.</p>` : `<label style="text-align:left">Codice di attivazione (la tua chiave)<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label><p class="small muted" style="text-align:left;margin:-6px 0 12px">Il pagamento riguarda questa chiave: dà il diritto di usare l'app per il tempo scritto nel contratto. Vale per una sola impresa: non darla ad altri.</p>`}
       <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
       <div class="wel-or" style="margin:16px 0"><span>oppure</span></div>
       <p><b>Lavori in un'impresa?</b> Apri il link che ti ha mandato il titolare, oppure incollalo qui.</p>
@@ -554,6 +596,10 @@ async function coLink(u) {
   try {
     if (!dbReady) await new Promise(r => { const w = () => dbReady ? r() : setTimeout(w, 200); w(); });
     flushSave();
+    if (!(await termsOk(u))) {
+      if (syncOn() && SY.st.uid === u.uid) { coClearPass(); coClearInvite(); throw { code: 'co/pass-no' }; } // era già collegato: resta com'era
+      SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return;
+    }
     let found = null;
     const inv = coPendingInvite(), pass = coPendingPass();
     if (pass) {

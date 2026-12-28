@@ -388,6 +388,10 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .tier-path{font-weight:600;margin:2px 0 8px;line-height:1.5}
 .co-off{background:var(--red-soft,#fde8e8);border:1px solid var(--red)} .co-off b{color:var(--red)}
 
+/* Termini da accettare */
+.terms-l{text-align:left;margin:0 0 6px;padding-left:20px;font-size:15px;line-height:1.4}
+.terms-l li{margin:0 0 8px}
+.btn:disabled{opacity:.45;cursor:default}
 /* Cronologia */
 .hist{align-items:flex-start;gap:10px;font-weight:400}
 .hist .main{overflow-wrap:anywhere;line-height:1.35}

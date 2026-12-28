@@ -1,7 +1,7 @@
 // Nel simulatore conferma l'email di un account nuovo (come se la persona toccasse il link nell'email),
-// poi tocca "Ho confermato" nell'app.
+// poi tocca "Ho confermato" nell'app e accetta i termini (v29; per fermarsi prima: conferma(p, email, true)).
 const AUTH = 'http://127.0.0.1:9099';
-module.exports = async function conferma(p, email) {
+module.exports = async function conferma(p, email, senzaTermini) {
   await p.waitForSelector('.sy-verify [data-ok]', { timeout: 30000 });
   let code;
   for (let i = 0; i < 40 && !code; i++) {
@@ -14,4 +14,6 @@ module.exports = async function conferma(p, email) {
   if (!r.ok) throw new Error('conferma rifiutata: ' + (await r.text()));
   await p.click('.sy-verify [data-ok]');
   await p.waitForSelector('.sy-verify', { state: 'detached', timeout: 20000 });
+  if (senzaTermini) return;
+  await p.waitForSelector('.sy-terms [data-c]', { timeout: 30000 }); await p.check('.sy-terms [data-c]'); await p.click('.sy-terms [data-ok]');
 };

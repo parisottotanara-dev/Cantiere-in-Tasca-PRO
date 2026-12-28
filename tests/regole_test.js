@@ -198,6 +198,15 @@ const LV = {
   await t('spunta: responsabile e operaio non la mettono', Promise.all([assertFails(setDoc(cons(capo, 's4'), sp('capo', {}, 'uCapo'))), assertFails(setDoc(cons(op, 's4'), sp('op1', {}, 'uOp')))]));
   await t('spunta: responsabile non la legge', assertFails(getDoc(cons(capo, 's1'))));
   await t('spunta: il titolare la mette e la legge', Promise.all([assertSucceeds(setDoc(cons(boss, 's5'), sp('titolare', { id: 's5' }, 'uBoss'))), assertSucceeds(getDoc(cons(boss, 's1')))]));
+  // ---------- v29: termini accettati ----------
+  const acc = (uid, email, x = {}) => ({ uid, versione: '2026-12-28', email, at: Date.now(), ts: serverTimestamp(), ...x }), ac = (d, id) => doc(d, 'accettazioni', id);
+  await t('termini: ognuno accetta per sé', assertSucceeds(setDoc(ac(op, 'uOp_2026-12-28'), acc('uOp', 'op@x.it'))));
+  await t('termini: non a nome di un altro', Promise.all([assertFails(setDoc(ac(op, 'uAmm_2026-12-28'), acc('uAmm', 'amm@x.it'))), assertFails(setDoc(ac(amm, 'uAmm_2026-12-28'), acc('uOp', 'amm@x.it')))]));
+  await t('termini: email falsa, data falsa o versione diversa rifiutate', Promise.all([assertFails(setDoc(ac(amm, 'uAmm_2026-12-28'), acc('uAmm', 'x@x.it'))), assertFails(setDoc(ac(amm, 'uAmm_2026-12-28'), acc('uAmm', 'amm@x.it', { ts: Timestamp.fromMillis(1) }))), assertFails(setDoc(ac(amm, 'uAmm_2026-12-28'), acc('uAmm', 'amm@x.it', { versione: '2027-01-01' })))]));
+  await t('termini: la ricevuta non si cambia e non si cancella', Promise.all([assertFails(setDoc(ac(op, 'uOp_2026-12-28'), acc('uOp', 'op@x.it'))), assertFails(deleteDoc(ac(op, 'uOp_2026-12-28'))), assertFails(deleteDoc(ac(prop, 'uOp_2026-12-28')))]));
+  await t('termini: ognuno rilegge la propria, e anche se non c\'è', Promise.all([assertSucceeds(getDoc(ac(op, 'uOp_2026-12-28'))), assertSucceeds(getDoc(ac(capo, 'uCapo_2026-12-28')))]));
+  await t('termini: nessuno legge quelle degli altri, nemmeno il titolare', Promise.all([assertFails(getDoc(ac(boss, 'uOp_2026-12-28'))), assertFails(getDocs(collection(boss, 'accettazioni'))), assertFails(getDoc(ac(anon, 'uOp_2026-12-28')))]));
+  await t('termini: il proprietario dell\'app vede chi ha accettato', assertSucceeds(getDocs(collection(prop, 'accettazioni'))));
   // ---------- v26: cronologia ----------
   const riga = (mid, by, x = {}, extra = {}) => ({ j: JSON.stringify(Object.assign({ mid, id: 'l1', at: 1766680000000, who: 'Giù "x"', act: 'del', kind: 'bolle', rec: 'b1', t: 'N. 1\nriga' }, x)), ts: serverTimestamp(), del: false, crew: [], by, ...extra }), lg = (d, id) => doc(d, 'companies', C, 'log', id);
   await t('cronologia: l\'operaio aggiunge una riga a suo nome', assertSucceeds(setDoc(lg(op, 'l1'), riga('op1', 'uOp'))));
