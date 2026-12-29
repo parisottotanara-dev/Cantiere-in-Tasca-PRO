@@ -18,7 +18,7 @@ const isLocked = () => licOut() || (accountsOn() && !signedIn() && !!db.settings
 const hasInvite = () => typeof coPendingInvite === 'function' && !!coPendingInvite();
 const hasPass = () => typeof coPendingPass === 'function' && !!coPendingPass(); // link per diventare il nuovo titolare
 // con l'account il mestiere arriva dall'impresa; chi ha aperto un invito vede subito "Entra"
-const needsWelcome = () => !signedIn() && (hasInvite() || hasPass() || !db.settings.trade || !db.settings.trialStart);
+const needsWelcome = () => !DEMO && !signedIn() && (hasInvite() || hasPass() || !db.settings.trade || !db.settings.trialStart);
 
 let W = { step: null };
 function welcomeHTML() {

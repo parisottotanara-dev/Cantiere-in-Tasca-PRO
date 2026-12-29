@@ -1509,6 +1509,7 @@ document.addEventListener('click', () => { if (SY.pendingRender && !document.que
 })();
 
 (() => {
+  if (DEMO) return;
   let t = 0; try { t = +localStorage.getItem(SY_REDIR) || 0; localStorage.removeItem(SY_REDIR); } catch (e) {}
   if (!t || Date.now() - t > 5 * 60000 || !syncConfigured()) return;
   SY.back = true; syWait(1, 'Sto entrando…', 'Controllo il tuo account Google');

@@ -23,7 +23,7 @@ const daysTo = s => Math.round((parseISO(s) - parseISO(today())) / 864e5);
 /** Appuntamento già fissato (lavoro programmato collegato) */
 const mnBooked = m => db.jobs.filter(j => j.manutId === m.id && j.status === 'programmato').sort(byDateTime)[0];
 /** Manutenzioni da fissare: attive, in scadenza entro l'anticipo, senza appuntamento */
-const mnDue = () => (db.manut || []).filter(m => m.active !== false && m.next && daysTo(m.next) <= mnLead() && !mnBooked(m)).sort((a, b) => a.next.localeCompare(b.next));
+const mnDue = () => !can('manut', 1) ? [] : (db.manut || []).filter(m => m.active !== false && m.next && daysTo(m.next) <= mnLead() && !mnBooked(m)).sort((a, b) => a.next.localeCompare(b.next));
 function mnWhen(m) {
   const g = daysTo(m.next);
   if (g < 0) return `<b class="out">scaduta da ${-g === 1 ? '1 giorno' : -g + ' giorni'}</b>`;

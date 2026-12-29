@@ -54,11 +54,12 @@ function me() {
   // con l'account dell'impresa ognuno è sé stesso (solo il titolare può "vedere l'app come…")
   const cm = typeof coMid === 'function' ? coMid() : null;
   if (cm) return member(cm) || { id: cm, name: coName() || 'Io', role: coRole() || 'operaio', active: true };
-  let id = null; try { id = localStorage.getItem(ME_KEY); } catch (e) {}
+  let id = null; if (DEMO) id = demoMe; else try { id = localStorage.getItem(ME_KEY); } catch (e) {}
   const m = id && member(id);
   return m && m.active !== false ? m : bossMember();
 }
-function setMe(id) { try { if (!id || id === bossMember().id) localStorage.removeItem(ME_KEY); else localStorage.setItem(ME_KEY, id); } catch (e) {} }
+let demoMe = null; // dimostrazione: la persona scelta con "Vedi l'app come…" non si ricorda sul telefono
+function setMe(id) { if (DEMO) { demoMe = id; return; } try { if (!id || id === bossMember().id) localStorage.removeItem(ME_KEY); else localStorage.setItem(ME_KEY, id); } catch (e) {} }
 const isBoss = () => me().role === BOSS;
 const areaMax = k => { const a = PERM_AREAS.find(x => x.k === k); return a ? a.l.length - 1 : 0; };
 /** Livello del ruolo per un permesso */

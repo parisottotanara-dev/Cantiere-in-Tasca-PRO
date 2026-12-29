@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -96,6 +96,7 @@ function normalize(d) {
   };
 }
 function load() {
+  if (DEMO) return normalize(demoData()); // impresa dimostrativa (demo.js): mai i dati veri
   try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return normalize(); }
 }
 /* Copia di sicurezza in IndexedDB (Safari a volte svuota localStorage) */
@@ -104,7 +105,7 @@ function idb() {
   if (idbConn) return idbConn;
   idbConn = new Promise((res, rej) => {
     if (!window.indexedDB) return rej(new Error('no idb'));
-    const r = indexedDB.open('cantiere-pro', 1);
+    const r = indexedDB.open(DEMO ? 'cantiere-demo' : 'cantiere-pro', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -140,6 +141,7 @@ function save() {
   if (typeof histSave === 'function') histSave(); // cronologia: che cosa è cambiato rispetto a prima
   db.savedAt = Date.now();
   clientsCache = null; // la rubrica clienti si ricalcola alla prossima apertura
+  if (DEMO) return; // dimostrazione: resta solo in memoria
   const json = JSON.stringify(db);
   let lsOk = false;
   if (json.length < LS_MAX) {
@@ -162,6 +164,7 @@ function storageWorks() {
 }
 /* All'avvio: se la copia in IndexedDB è più recente (o localStorage è vuoto) la recupera */
 async function recover() {
+  if (DEMO) return;
   try {
     const raw = await idbGet('data');
     if (!raw) { if (dbReady && (db.jobs.length || db.materials.length || db.moves.length)) idbSet('data', JSON.stringify(db)).catch(() => {}); return; }
@@ -179,7 +182,7 @@ async function recover() {
 }
 let db = load();
 // Dati grandi tenuti solo in IndexedDB: si aspetta di averli letti prima di poter salvare
-try { if (localStorage.getItem(WHERE) === 'idb' && !localStorage.getItem(KEY)) dbReady = false; } catch (e) {}
+try { if (!DEMO && localStorage.getItem(WHERE) === 'idb' && !localStorage.getItem(KEY)) dbReady = false; } catch (e) {}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 const getJob = id => db.jobs.find(j => j.id === id);
@@ -694,7 +697,7 @@ const NEW_HOME = 'https://cantiere-in-tasca-pro.web.app/';
 const onOldHome = () => location.hostname === 'parisottotanara-dev.github.io';
 let movedAway = false;
 function moveBanner() {
-  if (!onOldHome() || !dbReady) return '';
+  if (DEMO || !onOldHome() || !dbReady) return '';
   const synced = typeof syncOn === 'function' && syncOn();
   const empty = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;
   if (empty && !synced) { if (!movedAway) { movedAway = true; location.replace(NEW_HOME + location.hash); } return ''; }
@@ -746,7 +749,7 @@ function render() {
   const warn = (saveFailed || !storageWorks())
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   const isMain = !S.page && !S.jobId && !S.quoteId && !S.recap && !S.bollaId && !S.invId && !S.manutId && !S.dicoId;
-  $('#main').innerHTML = warn + moveBanner() + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
+  $('#main').innerHTML = warn + demoBanner() + moveBanner() + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
   $('#fab').hidden = !isMain || ['riepilogo', 'account'].includes(S.tab) || !fabAllowed();
   if (typeof accHeader === 'function') accHeader(isMain && S.tab === 'home');
   if (typeof phHydrate === 'function') phHydrate();
