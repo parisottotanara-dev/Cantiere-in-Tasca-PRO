@@ -198,11 +198,47 @@ function syInit() {
     SY.auth.languageCode = 'it';
     if (window.FB_EMU) { SY.auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true }); SY.fs.useEmulator('127.0.0.1', 8085); }
     SY.auth.onAuthStateChanged(u => syOnUser(u));
-    SY.auth.getRedirectResult().catch(e => syLoginError(e));
+    SY.auth.getRedirectResult().then(() => { if (SY.back) { SY.back = false; if (!SY.auth.currentUser) syWaitOff(); } }).catch(e => { SY.back = false; syLoginError(e); });
   })();
   SY.ready.catch(() => { SY.ready = null; });
   return SY.ready;
 }
+
+/* ---------- Schermata "Sto entrando…" (v32) ----------
+   Dal tocco su "Entra con Google" fino ai dati dell'impresa: senza, la pagina di benvenuto restava ferma per qualche secondo.
+   Si toglie prima di ogni domanda o avviso e non può restare bloccata: dopo un po' compare "Chiudi", che la nasconde e basta. */
+const G_ICO = '<svg class="g-ico" viewBox="0 0 48 48" aria-hidden="true"><g stroke="none"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></g></svg>';
+const SY_REDIR = 'citpro.entro', syWaitEl = () => document.querySelector('.sy-wait:not(.via)');
+/** passo: 1 account, 2 impresa, 3 dati */
+function syWait(step, title, text, canClose) {
+  let el = syWaitEl();
+  if (!el) {
+    el = document.createElement('div'); el.className = 'sy-wait'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="sw-in"><div class="sw-ring"><span>🏗️</span></div><h2></h2><p></p>
+      <ol>${['Account', 'Impresa', 'Lavori'].map(x => `<li>${x}</li>`).join('')}</ol>
+      <button type="button" class="link small" hidden>Chiudi</button></div>`;
+    el.querySelector('button').onclick = syWaitOff;
+    document.body.appendChild(el);
+  }
+  el.querySelector('h2').textContent = title; el.querySelector('p').textContent = text;
+  el.querySelectorAll('li').forEach((li, i) => { li.className = i + 1 < step ? 'ok' : i + 1 === step ? 'on' : ''; });
+  el.querySelector('button').hidden = !canClose;
+  clearTimeout(SY.waitT);
+  if (!canClose) SY.waitT = setTimeout(() => { const e = syWaitEl(); if (e) { e.querySelector('p').textContent = 'Ci vuole più del solito: controlla la connessione.'; e.querySelector('button').hidden = false; } }, 12000);
+}
+function syWaitOff() {
+  clearTimeout(SY.waitT); const el = syWaitEl(); if (!el) return;
+  el.classList.add('via'); setTimeout(() => el.remove(), 250);
+}
+const syWaitFind = () => syWait(2, 'Sto entrando…', 'Cerco la tua impresa');
+/** Entrato: si aspetta che arrivino i dati (al massimo 10 secondi, poi continuano ad arrivare con l'app aperta) */
+function syWaitData() {
+  const st = SY.st, t = Date.now(); syWait(3, 'Ci siamo quasi', 'Carico i dati dell\'impresa');
+  const go = () => { if (SY.st === st && syncOn() && SY.waiting > 0 && !SY.off && Date.now() - t < 10000 && syWaitEl()) return setTimeout(go, 120); syWaitOff(); };
+  go();
+}
+// tornando indietro dalla pagina di Google senza essere entrati
+window.addEventListener('pageshow', e => { if (e.persisted) { try { localStorage.removeItem(SY_REDIR); } catch (x) {} syWaitOff(); } });
 
 /* ---------- Accesso / uscita ---------- */
 let syStDone; const syStReady = new Promise(r => { syStDone = r; }); // stato del telefono letto all'avvio
@@ -214,9 +250,9 @@ async function syOnUser(u) {
   closeSyEmail();
   // Account con email: prima di entrare nell'impresa l'indirizzo va confermato con il link arrivato per email.
   // (I telefoni già collegati prima della v10 continuano a funzionare.)
-  if (syNeedsVerify(u) && !(syncOn() && SY.st.uid === u.uid)) { syVerifySheet(u); return; }
+  if (syNeedsVerify(u) && !(syncOn() && SY.st.uid === u.uid)) { syWaitOff(); syVerifySheet(u); return; }
   closeSyVerify();
-  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite() && !coPendingPass()) { syStatus('ok'); termsSend(u); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
+  if (syncOn() && SY.st.uid === u.uid && !coPendingInvite() && !coPendingPass()) { syWaitOff(); syStatus('ok'); termsSend(u); if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; } syListen(); return; }
   if (SY.st && SY.st.uid !== u.uid) { SY.st = null; await sySaveState(true); } // un account diverso da prima
   await coLink(u);
 }
@@ -233,24 +269,30 @@ const SY_ERR = {
 };
 const syErr = e => SY_ERR[e && e.code] || SY_ERR[(e && e.code || '').replace('firestore/', '')] || ('Errore: ' + ((e && (e.code || e.message)) || e));
 function syLoginError(e) {
+  syWaitOff();
   if (!e || ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return;
   alert(syErr(e));
 }
 async function syGoogle() {
-  if (!SY.auth) { try { await syInit(); } catch (e) { alert(SY_ERR['auth/network-request-failed']); return; } }
+  const redirect = async p => {
+    syWait(1, 'Vado su Google', 'Scegli il tuo account: poi torni qui da solo');
+    try { localStorage.setItem(SY_REDIR, Date.now()); } catch (e) {} // al ritorno si vede subito che sta entrando
+    try { await SY.auth.signInWithRedirect(p); } catch (e) { try { localStorage.removeItem(SY_REDIR); } catch (x) {} syLoginError(e); }
+  };
+  syWait(1, 'Accesso con Google', 'Scegli il tuo account nella finestra di Google', true);
+  if (!SY.auth) { try { await syInit(); } catch (e) { syWaitOff(); alert(SY_ERR['auth/network-request-failed']); return; } }
   const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
   // Dall'icona sulla schermata Home la finestra di Google non riesce a ridare il risultato all'app (si tornava
   // alla pagina iniziale senza essere entrati): se la pagina di accesso sta sullo stesso indirizzo dell'app
   // (cantiere-in-tasca-pro.web.app) si va a Google e si torna nella stessa pagina.
   if (isStandalone() && window.FB_CONFIG.authDomain === location.hostname) {
-    try { await SY.auth.signInWithRedirect(p); } catch (e) { syLoginError(e); }
-    return;
+    return redirect(p);
   }
   try { await SY.auth.signInWithPopup(p); }
   catch (e) {
     // Alcuni iPhone non aprono la finestra di Google dall'app sulla schermata Home: si prova con il reindirizzamento
     if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported'].includes(e.code)) {
-      try { await SY.auth.signInWithRedirect(p); } catch (e2) { syLoginError(e2); }
+      await redirect(p);
     } else syLoginError(e);
   }
 }
@@ -368,6 +410,7 @@ async function termsSend(u) {
 async function termsOk(u) {
   if (termsSaved(u)) { termsSend(u); return true; }
   try { const d = await coTimeout(termsDoc(u).get({ source: 'server' }), 8000); if (d.exists) { termsKeep({ uid: u.uid, v: TERMS_V, at: d.data().at, sent: true }); return true; } } catch (e) {}
+  syWaitOff();
   const yes = await new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'ask-wrap sy-terms'; el.dataset.updOk = '1'; // si può ricaricare per aggiornare: dopo il riavvio ricompare
@@ -387,7 +430,7 @@ async function termsOk(u) {
     el.querySelector('[data-c]').onchange = e => { ok.disabled = !e.target.checked; };
     ok.onclick = () => done(true); el.querySelector('[data-no]').onclick = () => done(false);
   });
-  if (yes) { termsKeep({ uid: u.uid, v: TERMS_V, at: Date.now(), sent: false }); termsSend(u); }
+  if (yes) { termsKeep({ uid: u.uid, v: TERMS_V, at: Date.now(), sent: false }); termsSend(u); syWaitFind(); }
   return yes;
 }
 
@@ -430,7 +473,9 @@ async function coClaim(u, code) {
   const s = await coTimeout(pr.get({ source: 'server' })), x = s.exists && s.data();
   if (!x || x.usato) throw { code: 'co/pass-bad' };
   if (x.exp.toMillis() < Date.now()) throw { code: 'co/pass-old' };
+  syWaitOff();
   if (!(await askConfirm(`Diventare il titolare di ${x.nome || 'questa impresa'}?`, `Entri come ${u.email || 'nuovo titolare'}: vedrai e gestirai tutto. Chi era titolare prima perde l'accesso. I dati già presenti su questo telefono vengono sostituiti da quelli dell'impresa.`, 'Sì, divento il titolare', 'Annulla', true))) throw { code: 'co/pass-no' };
+  syWaitFind();
   const cref = SY.fs.doc('companies/' + x.cid), mref = cref.collection('members').doc(u.uid), TS = firebase.firestore.FieldValue.serverTimestamp();
   let old = ''; try { const m = await mref.get(); if (m.exists) old = m.data().mid; } catch (e) {}
   const name = (u.displayName || u.email || 'Titolare').slice(0, 200), b = SY.fs.batch();
@@ -592,6 +637,10 @@ function coAskOwnerMode(n, cname) {
 }
 const coCount = () => SYNC_COLLS.reduce((s, c) => s + (db[c] || []).length, 0);
 async function coLink(u) {
+  syWaitFind();
+  try { await coLinkGo(u); } finally { if (syncOn() && SY.st.uid === u.uid && syWaitEl()) syWaitData(); else syWaitOff(); }
+}
+async function coLinkGo(u) {
   SY.linking = true; syStatus('linking');
   try {
     if (!dbReady) await new Promise(r => { const w = () => dbReady ? r() : setTimeout(w, 200); w(); });
@@ -612,8 +661,10 @@ async function coLink(u) {
       coClearInvite();
     } else found = await coFind(u);
     if (!found) {
-      const ch = await coAskStart(u);
+      if (SY.admP) await SY.admP.catch(() => {});
+      syWaitOff(); const ch = await coAskStart(u);
       if (!ch) { SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
+      syWait(2, 'Sto entrando…', ch.code ? 'Ti collego all\'impresa' : 'Preparo la tua impresa');
       found = ch.code ? await coAccept(u, ch) : await coCreate(u, ch.name, ch.key);
     }
     // copia di sicurezza dei dati di questo telefono, prima di qualsiasi cambiamento
@@ -621,7 +672,7 @@ async function coLink(u) {
     await idbSet('presync', JSON.stringify({ at: SY.backupAt, email: u.email || '', data: db }));
     let clear = found.claimed || !found.owner || (db.settings.owner && db.settings.owner !== u.uid);
     if (found.owner && found.existing && !clear && coCount()) {
-      const m = await coAskOwnerMode(coCount(), found.cname);
+      syWaitOff(); const m = await coAskOwnerMode(coCount(), found.cname); if (m) syWaitFind();
       if (!m) { SY.linking = false; try { await SY.auth.signOut(); } catch (e) {} syStatus('off'); render(); return; }
       clear = m === 'account';
     }
@@ -640,12 +691,13 @@ async function coLink(u) {
   } catch (e) {
     if (syncOn() && SY.st.uid === u.uid && !SY.claim && /^co\/pass/.test((e && e.code) || '')) { // passaggio non riuscito, ma era già collegato: resta com'era
       SY.linking = false; if (!SY.baseLoaded) { await coLoadBases(); SY.baseLoaded = true; }
-      if (e.code !== 'co/pass-no') alert(CO_ERR[e.code]);
+      syWaitOff(); if (e.code !== 'co/pass-no') alert(CO_ERR[e.code]);
       syStatus('ok'); syListen(); return;
     }
     SY.linking = false; SY.st = null; await sySaveState(true);
     syStatus('off');
     try { await SY.auth.signOut(); } catch (e2) {}
+    syWaitOff();
     alert('Non sono riuscito a entrare nell\'impresa. ' + (CO_ERR[e && e.code] || syErr(e)) + '\nI dati di questo telefono non sono stati toccati.');
     render();
   }
@@ -1241,10 +1293,10 @@ function syStatusText() {
 }
 function syncBoxInner() {
   if (!syncOn()) return `<div class="small muted">Entra con l'account per lavorare <b style="color:var(--text)">insieme alla tua squadra</b>: ognuno dal suo telefono, ognuno vede solo quello che gli permetti. Se sei il titolare crei la tua impresa; se ti hanno invitato apri il link che ti hanno mandato.</div>
-    <button class="btn solid full" data-a="syGoogle" style="margin-top:10px">Accedi con Google</button>
+    <button class="btn solid full" data-a="syGoogle" style="margin-top:10px">${G_ICO}Accedi con Google</button>
     <button class="btn full" data-a="syEmail" style="margin-top:8px">Accedi con email</button>`;
   const [cls, txt] = syStatusText(), st = SY.st;
-  const relog = SY.status === 'signedout' ? `<button class="btn solid full" data-a="syGoogle" style="margin-top:10px">Accedi con Google</button><button class="btn full" data-a="syEmail" style="margin-top:8px">Accedi con email</button>` : '';
+  const relog = SY.status === 'signedout' ? `<button class="btn solid full" data-a="syGoogle" style="margin-top:10px">${G_ICO}Accedi con Google</button><button class="btn full" data-a="syEmail" style="margin-top:8px">Accedi con email</button>` : '';
   return `<div class="kv"><span>Impresa</span><span><b>${esc(st.cname || '—')}</b></span></div>
     <div class="kv"><span>Tu</span><span>${esc(st.owner ? 'Titolare' : (st.name || '') + ' · ' + roleName(st.role))}</span></div>
     <div class="kv"><span>Account</span><span>${esc(st.email || 'collegato')}</span></div>
@@ -1449,4 +1501,11 @@ document.addEventListener('click', () => { if (SY.pendingRender && !document.que
   if (SY.st && !SY.st.cid) SY.st = null; // stato di una versione senza impresa
   try { const p = JSON.parse(await idbGet('presync') || 'null'); if (p && p.at && Date.now() - p.at < 30 * 864e5) SY.backupAt = p.at; } catch (e) {}
   if (syncOn() || coPendingInvite() || coPendingPass()) { if (syncOn()) syStatus('starting'); if (dbReady) render(); syInit().catch(() => syStatus('off')); }
+})();
+
+(() => {
+  let t = 0; try { t = +localStorage.getItem(SY_REDIR) || 0; localStorage.removeItem(SY_REDIR); } catch (e) {}
+  if (!t || Date.now() - t > 5 * 60000 || !syncConfigured()) return;
+  SY.back = true; syWait(1, 'Sto entrando…', 'Controllo il tuo account Google');
+  syInit().catch(() => { SY.back = false; syWaitOff(); });
 })();

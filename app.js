@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -1470,7 +1470,7 @@ async function checkUpdate(force) {
     if (v && v !== APP_VERSION) {
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update().catch(() => {});
-      const go = () => { if (document.querySelector('.sheet-wrap, .ask-wrap:not([data-upd-ok])')) return setTimeout(go, 3000); location.reload(); }; // la finestra di benvenuto non blocca l'aggiornamento
+      const go = () => { if (document.querySelector('.sheet-wrap, .sy-wait, .ask-wrap:not([data-upd-ok])')) return setTimeout(go, 3000); location.reload(); }; // la finestra di benvenuto non blocca l'aggiornamento
       toast('Aggiornamento dell\'app…'); setTimeout(go, 800);
     }
   } catch (e) {}

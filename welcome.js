@@ -26,14 +26,14 @@ function welcomeHTML() {
       <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
       <h2>Diventi il nuovo titolare</h2>
       <p class="muted">Entra con l'account che userai da ora in poi per gestire l'impresa. Trovi tutti i lavori e la squadra. Chi era titolare prima perde l'accesso.</p>
-      <button type="button" class="btn solid full big" data-w="google">Entra con Google</button>
+      <button type="button" class="btn solid full big" data-w="google">${G_ICO}Entra con Google</button>
       <button type="button" class="btn full big" data-w="email">Entra con email</button>
       <button type="button" class="link small wel-bk" data-w="nopass">Non è per me: lascia perdere</button><p class="small muted" style="margin:14px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a> · <a href="termini.html" style="color:var(--accent)">Termini e condizioni</a></p></div>`;
   if (hasInvite() && accountsOn()) return `<div class="wel-in">
       <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
       <h2>Ti hanno invitato nella squadra</h2>
       <p class="muted">Entra con Google o con la tua email: ti colleghi all'impresa con il ruolo che ha scelto il titolare. L'invito vale una volta sola.</p>
-      <button type="button" class="btn solid full big" data-w="google">Entra con Google</button>
+      <button type="button" class="btn solid full big" data-w="google">${G_ICO}Entra con Google</button>
       <button type="button" class="btn full big" data-w="email">Entra con email</button>
       <p class="small muted" style="margin:6px 0 0">Con email: la prima volta tocca "Crea un nuovo account" e scegli una password.</p>
       <button type="button" class="link small wel-bk" data-w="noinvite">Non è per me: lascia perdere l'invito</button><p class="small muted" style="margin:14px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a> · <a href="termini.html" style="color:var(--accent)">Termini e condizioni</a></p></div>`;
@@ -48,7 +48,7 @@ function welcomeHTML() {
     <button type="button" class="wel-trade" data-w="trade"><span>${t.icon}</span><b>${esc(t.name)}</b><span class="link small">Cambia</span></button>
     <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
     ${acc ? `<h2>Come vuoi iniziare?</h2>
-      <button type="button" class="btn solid full big" data-w="google">Continua con Google</button>
+      <button type="button" class="btn solid full big" data-w="google">${G_ICO}Continua con Google</button>
       <button type="button" class="btn full big" data-w="email">Continua con email</button>
       <p class="small muted" style="margin:6px 0 0">Con l'account trovi gli stessi dati su telefono, tablet e computer. Se l'hai già, entri e ritrovi tutto.</p>
       <div class="wel-or"><span>oppure</span></div>
@@ -107,7 +107,7 @@ function signupChoice() {
     el.innerHTML = `<div class="ask" role="alertdialog" aria-label="Crea un account">
       <div class="ask-icon q">👤</div><h2>Crea un account o accedi</h2>
       <p>Tutti i dati di questo dispositivo vengono portati nell'account. Poi li ritrovi anche su tablet e computer.</p>
-      <button type="button" class="btn solid full" data-c="google">Continua con Google</button>
+      <button type="button" class="btn solid full" data-c="google">${G_ICO}Continua con Google</button>
       <button type="button" class="btn full" data-c="email" style="margin-top:8px">Continua con email</button>
       <button type="button" class="btn full" data-c="" style="margin-top:8px">Non ora</button></div>`;
     document.body.appendChild(el);

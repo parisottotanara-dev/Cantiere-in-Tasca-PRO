@@ -304,6 +304,22 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .ask{max-height:calc(100dvh - 48px);overflow-y:auto}
 .ask-icon.q{background:var(--accent-soft);color:var(--accent)}
 
+/* Accesso: schermata di caricamento */
+.btn .g-ico{width:26px;height:26px;padding:4px;border-radius:50%;background:#fff;flex:none;margin-right:4px}
+.sy-wait{position:fixed;inset:0;z-index:62;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center;animation:fade .2s;transition:opacity .22s}
+.sy-wait.via{opacity:0;pointer-events:none}
+.sw-in{width:100%;max-width:340px}
+.sw-ring{position:relative;width:112px;height:112px;margin:0 auto 22px;display:grid;place-items:center;font-size:46px}
+.sw-ring:before{content:"";position:absolute;inset:0;border-radius:50%;border:5px solid var(--accent-soft);border-top-color:var(--accent);animation:gira .9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.sy-wait h2{margin:0 0 6px;font-size:23px;letter-spacing:-.01em}
+.sy-wait p{margin:0;color:var(--muted);min-height:2.8em}
+.sy-wait ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 18px;padding:0;font-size:14px;font-weight:600;color:var(--muted)}
+.sy-wait li:before{content:"";display:block;height:5px;border-radius:9px;background:var(--line);margin-bottom:7px}
+.sy-wait li.on{color:var(--accent)}.sy-wait li.on:before{background:var(--accent);animation:p 1.2s infinite}
+.sy-wait li.ok{color:var(--green)}.sy-wait li.ok:before{background:var(--green)}
+@media (prefers-reduced-motion:reduce){.sw-ring:before{animation-duration:4s}.sy-wait li.on:before{animation:none}}
+
 /* Mestieri e benvenuto */
 .toast{z-index:90}
 #welcome{position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;
