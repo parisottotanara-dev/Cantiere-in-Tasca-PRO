@@ -114,7 +114,7 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
   console.log(`   memoria sul telefono: ${(local.ls / 1e6).toFixed(1)} MB di dati, ${local.h} documenti online`);
   // tempi delle pagine con 2 anni di dati
   const pageTimes = async (p, tabs) => p.evaluate(tabs => { const out = {}; for (const tb of tabs) { const t = performance.now(); A.tab(tb); out[tb] = Math.round(performance.now() - t); } A.tab('agenda'); return out; }, tabs);
-  const tt = await pageTimes(T, ['agenda', 'lavori', 'soldi', 'materiali', 'riepilogo']);
+  const tt = await pageTimes(T, ['agenda', 'lavori', 'soldi', 'materiali', 'riepilogo', 'account']);
   console.log('   tempo per disegnare le pagine (titolare, ms):', JSON.stringify(tt));
   ok('titolare: ogni pagina si disegna in meno di 1 secondo', Object.values(tt).every(x => x < 1000), JSON.stringify(tt));
   const save1 = await T.evaluate(() => { const t = performance.now(); getJob(db.jobs[0].id).notes = 'x'; save(); return Math.round(performance.now() - t); });
@@ -161,14 +161,14 @@ const abilita = async (x = {}) => { const k = 'Att' + Date.now().toString(36) + 
     else ok(`${mid}: nessun prezzo sul telefono`, g.priceLeak === 0, g.priceLeak + ' schede con prezzi');
     if (e.clients) ok(`${mid}: vede i clienti`, g.clientLeak === g.jobs.length);
     else ok(`${mid}: nessun nome o telefono di cliente sul telefono, sì gli indirizzi`, g.clientLeak === 0 && g.addr === g.jobs.length, g.clientLeak + ' con cliente');
-    const pt = await pageTimes(p, ['agenda', 'lavori', 'materiali', 'riepilogo']);
+    const pt = await pageTimes(p, ['agenda', 'lavori', 'materiali', 'account']);
     ok(`${mid}: pagine veloci`, Object.values(pt).every(x => x < 1000), JSON.stringify(pt));
   }
   // resoconti dell'amministrazione = titolare
   const repA = await P.amm1.evaluate(() => { const s = stats('0000-00-00', '9999-12-31'); return { inTot: s.inTot, outTot: s.outTot, minutes: s.minutes, count: s.count }; });
   ok('amministrazione: resoconto uguale a quello del titolare', near(repA.inTot, REP.inTot) && near(repA.outTot, REP.outTot) && repA.minutes === REP.minutes && repA.count === REP.count, JSON.stringify(repA));
   const prof = await P.op1.evaluate(() => { A.tab('riepilogo'); return document.querySelector('#title').textContent + ' | ' + document.querySelector('#main').innerText.slice(0, 400); });
-  ok('operaio: al posto del Riepilogo vede il suo Profilo, senza soldi', /Profilo/.test(prof) && !/Entrate|Utile|€/.test(prof), prof.slice(0, 120));
+  ok('operaio: al posto del Riepilogo vede il suo Account, senza soldi', /^Account/.test(prof) && !/Entrate|Utile|€/.test(prof), prof.slice(0, 120));
   const capR = await P.capo1.evaluate(() => { A.tab('riepilogo'); return document.querySelector('#main').innerText; });
   ok('responsabile: niente resoconti di soldi', !/Utile|Entrate/.test(capR));
 

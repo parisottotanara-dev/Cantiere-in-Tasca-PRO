@@ -3,9 +3,9 @@
 /* =====================================================================
    DICHIARAZIONE DI CONFORMITÀ (D.M. 22 gennaio 2008 n. 37, Allegato I)
    - Per chi fa impianti (idraulico, elettricista, termotecnico…); per gli altri mestieri
-     si accende in Riepilogo.
+     si accende in Account → Mestiere.
    - Nasce da una bolla o da un lavoro (cliente, indirizzo e materiali già compilati) o vuota.
-   - Dati dell'impresa una volta sola (Riepilogo → Dichiarazioni di conformità): registro
+   - Dati dell'impresa una volta sola (Account → Mestiere): registro
      imprese / albo artigiani, responsabile tecnico, lettere abilitate, timbro, visura.
    - Controlli come per le fatture: non si emette se manca qualcosa.
    - Emessa = bloccata: si corregge con una nuova dichiarazione che sostituisce la vecchia.
@@ -368,7 +368,7 @@ function dicoForm(d, isNew) {
   });
 }
 
-/* ---------- Dati dell'impresa (Riepilogo) ---------- */
+/* ---------- Dati dell'impresa (Account → Mestiere) ---------- */
 function dicoCard() {
   const on = dicoOn(), errs = dicoBizCheck(biz());
   return `<div class="sec">Dichiarazioni di conformità</div>

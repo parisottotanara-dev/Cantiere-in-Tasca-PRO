@@ -4,7 +4,7 @@ Versione di Cantiere in Tasca per **imprese con più persone**: titolare, ammini
 Web app (PWA): si apre dal link e si aggiunge alla schermata Home (Safari → Condividi → "Aggiungi alla schermata Home").
 
 ## Squadra e permessi (file `team.js`)
-- **Titolare**: vede e fa tutto, ed è l'unico che gestisce persone, ruoli e permessi, dati dell'impresa, backup e "Cancella tutto". Riepilogo → **Squadra e permessi**.
+- **Titolare**: vede e fa tutto, ed è l'unico che gestisce persone, ruoli e permessi, dati dell'impresa, backup e "Cancella tutto". Account → **Permessi**.
 - **Ruoli di partenza** (modificabili, e se ne possono creare di nuovi, es. Magazziniere):
 
 | Permesso | Amministrazione | Resp. di cantiere | Operaio |
@@ -33,7 +33,7 @@ Tutto sta sul dispositivo del titolare, **senza account** (così i dati della PR
 Account aziendale: dati dell'impresa condivisi in `companies/{id}/…`, inviti via email, ognuno entra dal suo telefono con il suo accesso, e le **regole del database** fanno rispettare i permessi anche dal server (per esempio i prezzi tenuti in documenti a parte che l'operaio non può leggere). Poi: ore per persona (foglio presenze), approvazione delle ore da parte del responsabile, registro "chi ha fatto cosa".
 
 ## Primo avvio
-1. **Che lavoro fai?** Si sceglie il mestiere: l'app prende i suoi colori, gli esempi nei moduli, i tipi di intervento della bolla, le unità di misura e gli articoli suggeriti. Si cambia da Riepilogo → "Il tuo mestiere".
+1. **Che lavoro fai?** Si sceglie il mestiere: l'app prende i suoi colori, gli esempi nei moduli, i tipi di intervento della bolla, le unità di misura e gli articoli suggeriti. Si cambia da Account → "Mestiere".
 2. **Inizia**: nella fase 1 non c'è account (vedi sopra).
 
 ## Foto dei lavori
@@ -48,12 +48,12 @@ Nella pagina del lavoro e della bolla: **+ Prima**, **+ Durante**, **+ Dopo** (f
 
 ## Manutenzioni periodiche
 - Quando completi un lavoro l'app chiede se è **da ripetere** (6 mesi, 1 anno, 2 anni, altro): nasce una manutenzione con cliente, cosa fare, impianto e matricola. Si aggiungono anche a mano (Lavori → Manutenzioni periodiche → +).
-- In Agenda l'avviso **"Manutenzioni da fissare"** arriva 30 giorni prima (15 o 60 da Riepilogo).
+- In Agenda l'avviso **"Manutenzioni da fissare"** arriva 30 giorni prima (15 o 60 da Account → Mestiere).
 - Dalla manutenzione: Chiama, WhatsApp con il messaggio già scritto (se nel campo ci sono due numeri, es. "333 1234567 / 02 7654321", usa il cellulare; i numeri esteri con + o 00 restano esteri), **Fissa appuntamento** (crea il lavoro), Rimanda di 1 mese, Non la vuole più / Riattiva. Quando il lavoro fissato è completato la scadenza passa al giro successivo; sotto c'è lo storico degli interventi.
 
 ## Dichiarazione di conformità (D.M. 37/2008)
-- Per chi fa impianti (idraulico, elettricista, termotecnico, antennista, fotovoltaico, fabbro, lattoniere, isolamenti, altro); per gli altri mestieri si accende da Riepilogo → "Dichiarazioni di conformità".
-- **Dati dell'impresa una volta sola** (Riepilogo): registro imprese e/o albo artigiani, responsabile tecnico, lettere abilitate (art. 1, a–g), settore, **timbro** (foto) e **visura camerale** o certificato dei requisiti (PDF o foto).
+- Per chi fa impianti (idraulico, elettricista, termotecnico, antennista, fotovoltaico, fabbro, lattoniere, isolamenti, altro); per gli altri mestieri si accende da Account → "Mestiere".
+- **Dati dell'impresa una volta sola** (Account → Mestiere): registro imprese e/o albo artigiani, responsabile tecnico, lettere abilitate (art. 1, a–g), settore, **timbro** (foto) e **visura camerale** o certificato dei requisiti (PDF o foto).
 - Si crea dalla pagina della **bolla** o del **lavoro** ("📋 Dichiarazione di conformità": committente, indirizzo, descrizione e materiali già compilati), oppure da Lavori → Dichiarazioni → +.
 - Nella dichiarazione: tipo di impianto (lettere), nuovo/trasformazione/ampliamento/manutenzione straordinaria/altro, tipo di gas o potenza impegnabile, norma tecnica, luogo, proprietario, uso dell'edificio, progetto (schema del responsabile tecnico o progetto di un professionista con file allegato), **relazione dei materiali** (marca e modello, conformità), **schema disegnato col dito** (con scritte) o in foto, firme del responsabile tecnico e del dichiarante (anche le firme predefinite).
 - **Controlli** come per le fatture: non si emette se manca qualcosa. All'emissione prende il numero (1/2026, 2/2026…) e si blocca; i dati dell'impresa vengono "fotografati". Per correggerla: "Correggi con una nuova dichiarazione", che riporta "Sostituisce la dichiarazione n. …".
@@ -64,7 +64,7 @@ Nella pagina del lavoro e della bolla: **+ Prima**, **+ Durante**, **+ Dopo** (f
 - Avviso nell'app: la responsabilità resta dell'impresa; consigliato far controllare un esempio da CNA/Confartigianato.
 
 ## Schermata iniziale
-L'app si apre su **Inizio**: 6 blocchi (Agenda, Lavori, Preventivi, Bolle, Contabilità, Materiali), ognuno con scritto quanto c'è da fare. Ognuno vede solo i blocchi permessi dal suo ruolo. Sotto c'è il Riepilogo (o Profilo); in basso il pulsante "Inizio" riporta ai blocchi.
+L'app si apre su **Inizio**: 6 blocchi (Agenda, Lavori, Preventivi, Bolle, Contabilità, Materiali), ognuno con scritto quanto c'è da fare. Ognuno vede solo i blocchi permessi dal suo ruolo. Sotto c'è il Riepilogo (per chi vede i conti), in alto a destra l'Account; in basso il pulsante "Inizio" riporta ai blocchi.
 
 ## File principali
 - `home.js` — schermata iniziale con i 6 blocchi.

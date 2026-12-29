@@ -304,6 +304,22 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .ask{max-height:calc(100dvh - 48px);overflow-y:auto}
 .ask-icon.q{background:var(--accent-soft);color:var(--accent)}
 
+/* Account */
+#acc{margin-left:auto;flex:none;border-radius:50%;padding:3px}
+.av{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:#fff;font-weight:700;font-size:15px;line-height:1;flex:none}
+.av.xl{width:72px;height:72px;font-size:27px;margin:0 auto 10px}
+.av.plus{background:var(--accent-soft);color:var(--accent);font-size:24px;font-weight:500}
+.acc-hero{text-align:center}.acc-hero h2{margin:0;overflow-wrap:anywhere}
+.acc-hero .chip{margin-top:9px;padding:5px 12px;font-size:14px}.acc-hero>.link{margin-top:9px;padding:4px}
+.acc-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.acc-ms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 4px;text-align:center}
+.acc-ms button{min-width:0;padding:2px 0}.acc-ms .av{margin:0 auto 5px;width:44px;height:44px}
+.acc-ms b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acc-ms small{color:var(--muted);font-size:13px}
+.acc-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.acc-t{background:var(--card);border-radius:var(--radius);padding:13px 14px;text-align:left;min-height:98px;min-width:0;display:flex;flex-direction:column;justify-content:flex-start}
+.acc-t:active{opacity:.8}.acc-t i{display:block;font-style:normal;font-size:24px;line-height:1.2;margin-bottom:5px}
+.acc-t b{display:block;font-size:16px;overflow-wrap:anywhere}.acc-t small{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+
 /* Accesso: schermata di caricamento */
 .btn .g-ico{width:26px;height:26px;padding:4px;border-radius:50%;background:#fff;flex:none;margin-right:4px}
 .sy-wait{position:fixed;inset:0;z-index:62;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center;animation:fade .2s;transition:opacity .22s}

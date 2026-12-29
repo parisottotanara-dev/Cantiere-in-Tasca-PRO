@@ -152,6 +152,7 @@ function fabAllowed() {
 /** Prima di disegnare: niente pagine o schede non permesse */
 function permFix() {
   if (!tabAllowed(S.tab)) S.tab = 'home';
+  if (S.tab === 'riepilogo' && !isBoss() && !can('conti')) S.tab = 'account'; // il Riepilogo sono solo numeri
   if (S.tab === 'lavori' && LAV_MODE_PERM[S.lavMode] && !can(LAV_MODE_PERM[S.lavMode])) S.lavMode = 'lavori';
   if (S.tab === 'soldi') { if (S.moneyMode === 'fatt' && !can('fatture')) S.moneyMode = 'mov'; if (S.moneyMode !== 'fatt' && !can('conti')) S.moneyMode = 'fatt'; }
   if (S.tab === 'materiali' && !can('materiali', 2) && !can('lavori', 1)) S.matMode = 'todo';
@@ -159,7 +160,7 @@ function permFix() {
   const det = [['quoteId', 'preventivi'], ['bollaId', 'bolle'], ['invId', 'fatture'], ['manutId', 'manut'], ['dicoId', 'dico']];
   det.forEach(([k, p]) => { if (S[k] && !can(p)) S[k] = null; });
   if (S.recap && !can('conti')) S.recap = null;
-  if (S.page && !isBoss() && !/^hours(:|$)/.test(S.page)) S.page = null; // le ore del mese le aprono tutti (ore.js decide di chi)
+  if (S.page && !isBoss() && !/^(hours(:|$)|acc:(link|perm)$)/.test(S.page)) S.page = null; // le ore del mese le aprono tutti (ore.js decide di chi)
   document.querySelectorAll('#tabs .tab').forEach(b => { b.hidden = !tabAllowed(b.dataset.id); });
 }
 
@@ -174,7 +175,7 @@ function teamBanner() {
 /* ---------- Campi "Squadra" nel modulo del lavoro ---------- */
 function crewField(j) {
   const ms = activeMembers().filter(m => m.role !== BOSS || m.id === j.boss || (j.crew || []).includes(m.id));
-  if (!ms.length) return isBoss() ? '<p class="muted small" style="margin:-4px 0 12px">Per assegnare il lavoro a una squadra aggiungi le persone in Riepilogo → Squadra e permessi.</p>' : '';
+  if (!ms.length) return isBoss() ? '<p class="muted small" style="margin:-4px 0 12px">Per assegnare il lavoro a una squadra aggiungi le persone in Account → La squadra.</p>' : '';
   const crew = j.crew || [];
   return `<div class="crew-f"><label>Responsabile del lavoro<select name="boss">${opt('', j.boss || '', '— Nessuno —')}${ms.map(m => opt(m.id, j.boss || '', `${m.name} · ${roleName(m.role)}`)).join('')}</select></label>
     <div class="lbl">In squadra</div><div class="chips" style="margin-bottom:14px">${ms.map(m => `<label class="chipbox"><input type="checkbox" name="crew_${esc(m.id)}" ${crew.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div></div>`;
@@ -197,6 +198,7 @@ function crewDefaults(j) {
 const lvlText = (k, n) => (PERM_AREAS.find(a => a.k === k) || { l: [] }).l[n] || '';
 function viewTeamPage(page) {
   const [kind, id] = String(page).split(':');
+  if (kind === 'acc') return viewAccPage(id);
   if (kind === 'trash') return viewTrash();
   if (kind === 'hist') return viewHist();
   if (kind === 'hours') return viewHours(id);
@@ -334,32 +336,12 @@ function roleCreate(fromId) {
   team().roles.push(r); save(); go({ page: 'role:' + r.id });
 }
 
-/* ---------- Pagina "Profilo" per chi non è il titolare ---------- */
+/* ---------- Che cosa può fare chi non è il titolare (Account → Permessi) ---------- */
 function profileCard() {
   const m = me();
   return `<div class="card"><h2>${esc(m.name)}</h2><div class="muted">${esc(roleName(m.role))}</div></div>
     <div class="sec">Cosa puoi fare</div>
     <div class="card">${PERM_AREAS.map(a => `<div class="kv"><span>${esc(a.t)}</span><span>${esc(a.l[lvl(a.k)])}</span></div>`).join('')}</div>`;
-}
-function viewProfile() {
-  return {
-    title: 'Profilo',
-    html: `${profileCard()}
-    ${hoursBtn()}
-    <p class="muted small" style="margin:-6px 4px 14px">Il titolare può vedere la cronologia delle modifiche che ognuno fa nell'app. Dopo ${HIST_DAYS} giorni si cancella.</p>
-    <div class="sec">Promemoria</div>
-    <div class="card"><button class="btn full" data-a="notifForm">🔔 Promemoria: impostazioni</button></div>
-    ${typeof syncCard === 'function' ? syncCard() : ''}
-    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · Versione ${APP_VERSION} · © 2026 parisottotanara-dev</p>`
-  };
-}
-function teamCard() {
-  const t = team(), n = activeMembers().length;
-  const steps = ['Titolare', ...t.roles.map(r => r.name)];
-  return `<div class="card team-card"><h3>👷 Squadra e permessi</h3>
-      <div class="tier-path">${steps.map(esc).join(' <span class="muted">›</span> ')}</div>
-      <div class="small muted">${n > 1 ? `${n} persone nell'impresa. Qui scegli chi vede cosa.` : 'Aggiungi chi lavora con te e scegli cosa può vedere e fare ognuno.'}</div>
-      <button class="btn solid full" data-a="teamOpen">Apri squadra e permessi</button></div>`;
 }
 
 /* ---------- Pulsanti ---------- */
@@ -380,7 +362,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const t = team(); t.roles = t.roles.filter(r => r.id !== id); save(); go({ page: 'team' });
     },
     teamAs: id => { const m = member(id); if (!m) return; setMe(id); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'home' }); render(); toTop(); toast('Ora vedi l\'app come ' + m.name); },
-    teamAsBoss: () => { const back = me().id; setMe(null); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'riepilogo', page: 'member:' + back }); render(); toTop(); }
+    teamAsBoss: () => { const back = me().id; setMe(null); S.hist = []; Object.assign(S, NO_DETAIL, { tab: 'account', page: 'member:' + back }); render(); toTop(); }
   });
 });
 // Permessi e nome dei ruoli: si salvano appena cambiano

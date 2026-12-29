@@ -1,7 +1,7 @@
 /* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* ================= Cestino =================
-   Quello che si elimina resta recuperabile per 30 giorni. Lo apre il titolare (Riepilogo → Backup e dati → Cestino).
+   Quello che si elimina resta recuperabile per 30 giorni. Lo apre il titolare (Account → Cestino).
    - Ogni eliminazione passa da withTrash(): le schede sparite finiscono in db.trash = [{ kind, id, at, rec }].
      rec._del = { at, by, grp, links }: chi e quando; grp = cose eliminate insieme (lavoro + materiali);
      links = schede che puntavano a quella eliminata, da ricollegare.
@@ -12,7 +12,7 @@ const TRASH_DAYS = 30;
 const TRASH_KINDS = ['jobs', 'quotes', 'todo', 'bolle', 'fatture', 'materials', 'moves', 'manut', 'dico', 'cons'];
 const TRASH_REFS = [['bolle', 'jobId', 'jobs'], ['jobs', 'quoteId', 'quotes'], ['jobs', 'manutId', 'manut'], ['todo', 'matId', 'materials']];
 const TRASH_NAME = { jobs: 'Lavoro', quotes: 'Preventivo', todo: 'Da ordinare', bolle: 'Bolla', fatture: 'Fattura', materials: 'Materiale', moves: 'Movimento', manut: 'Manutenzione', dico: 'Dichiarazione', cons: 'Verifica conservazione' };
-const TRASH_MSG = `Resta nel cestino per ${TRASH_DAYS} giorni: il titolare lo può recuperare da Riepilogo.`;
+const TRASH_MSG = `Resta nel cestino per ${TRASH_DAYS} giorni: il titolare lo può recuperare da Account → Cestino.`;
 const trashOld = at => Date.now() - (at || 0) > TRASH_DAYS * 864e5;
 
 /** Esegue un'eliminazione e mette nel cestino le schede sparite */

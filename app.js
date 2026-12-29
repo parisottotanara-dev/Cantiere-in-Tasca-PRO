@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -633,8 +633,8 @@ function periodRange() {
 }
 const PERIODS = [['mese', 'Mese'], ['anno', 'Anno'], ['tutto', 'Tutto'], ['confronto', 'Confronto']];
 function viewRiepilogo() {
-  if (!isBoss() && !can('conti')) return viewProfile();
-  if (S.period === 'confronto') return { title: 'Riepilogo', html: `${isBoss() ? teamCard() : ''}<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>${viewCompare()}` };
+  if (!isBoss() && !can('conti')) return viewAccount();
+  if (S.period === 'confronto') return { title: 'Riepilogo', html: `<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>${viewCompare()}` };
   const [from, to, label] = periodRange();
   const s = stats(from, to);
   // Classifiche
@@ -651,12 +651,10 @@ function viewRiepilogo() {
       ${rows.map(([i, st]) => `<tr><td>${MSHORT[i]}</td><td class="in">${st.inTot ? eur(st.inTot) : '–'}</td><td class="out">${st.outTot ? eur(st.outTot) : '–'}</td><td>${st.inTot || st.outTot ? eur(st.net) : '–'}</td><td>${st.minutes ? Math.round(st.minutes / 6) / 10 : '–'}</td></tr>`).join('')}
     </table></div>`;
   }
-  const lb = db.settings.lastBackup;
-  const daysSince = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
   const nav = S.period === 'tutto' ? `<div class="mnav"><strong>${label}</strong></div>` : monthNav(label, 'pPrev', 'pNext', 'pToday');
   return {
     title: 'Riepilogo',
-    html: `${isBoss() ? teamCard() : ''}<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>
+    html: `<div class="seg">${PERIODS.map(([k, l]) => `<button class="${S.period === k ? 'on' : ''}" data-a="period" data-id="${k}">${l}</button>`).join('')}</div>
     ${nav}
     <div class="grid2">
       <div class="stat wide"><div class="l">Utile (entrate − uscite)</div><div class="v ${s.net >= 0 ? 'in' : 'out'}" style="font-size:30px">${eur(s.net)}</div></div>
@@ -665,7 +663,7 @@ function viewRiepilogo() {
       <div class="stat"><div class="l">Ore di lavoro</div><div class="v">${fmtMin(s.minutes)}</div></div>
       <div class="stat"><div class="l">Da incassare</div><div class="v" style="color:var(--amber)">${eur(s.unpaid)}</div></div>
     </div>
-    ${hoursBtn()}${histBtn()}
+    ${hoursBtn()}
     <div class="card"><h3>Dettaglio</h3>
       <div class="kv"><span>Incassi da lavori</span><span class="in">${eur(s.paidIn)}</span></div>
       <div class="kv"><span>Altre entrate</span><span class="in">${eur(s.otherIn)}</span></div>
@@ -683,30 +681,7 @@ function viewRiepilogo() {
       <div class="quick" style="grid-template-columns:1fr 1fr;margin:0">
         <button class="btn" data-a="openRecap" data-id="week">Prossima settimana</button>
         <button class="btn" data-a="openRecap" data-id="month">Prossimo mese</button></div>
-      <button class="btn full" data-a="notifForm">🔔 Promemoria e pianificazione: impostazioni</button></div>
-    ${!isBoss() ? profileCard() + (typeof syncCard === 'function' ? syncCard() : '') : `
-    <div class="sec">Preventivi</div>
-    <div class="card"><div class="small muted">${biz().name ? 'Intestazione: <b style="color:var(--text)">' + esc(biz().name) + '</b>' : 'Inserisci il tuo nome, P.IVA e contatti: compariranno in alto in ogni preventivo.'}</div>
-      <button class="btn full" data-a="bizForm">Intestazione documenti</button></div>
-    ${typeof tradeCard === 'function' ? tradeCard() : ''}
-    ${typeof mnLeadCard === 'function' ? mnLeadCard() : ''}
-    ${typeof dicoCard === 'function' ? dicoCard() : ''}
-    ${typeof syncCard === 'function' ? syncCard() : ''}
-    <div class="sec">Backup e dati</div>
-    <div class="card">
-      ${typeof syncOn === 'function' && syncOn() ? `<div class="small muted">${daysSince === null ? 'Non hai ancora fatto un backup su file.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
-        I dati sono anche nel tuo account; un backup su file ogni tanto resta comunque una sicurezza in più.</div>`
-      : `<div class="small ${daysSince === null || daysSince > 14 ? 'out' : 'muted'}">${daysSince === null ? 'Non hai ancora fatto un backup.' : daysSince === 0 ? 'Ultimo backup: oggi.' : `Ultimo backup: ${daysSince} giorn${daysSince === 1 ? 'o' : 'i'} fa.`}
-        I dati stanno solo su questo telefono: fai un backup ogni tanto (salvalo in File/iCloud o mandalo via WhatsApp/email).</div>`}
-      <button class="btn solid full" data-a="exportJson">Salva backup</button>
-      <button class="btn full" data-a="importJson">Ripristina da backup</button>
-      <button class="btn full" data-a="exportCsv">Esporta movimenti per Excel (CSV)</button>
-      <button class="btn full" data-a="trashOpen">🗑 Cestino (ultimi ${TRASH_DAYS} giorni)</button>
-      <button class="btn danger full" data-a="wipe">Cancella tutti i dati</button>
-    </div>`}
-    <p class="muted small" style="text-align:center">Cantiere in Tasca PRO · ${db.jobs.length} lavori · ${db.materials.length} materiali · ${db.moves.length} movimenti · ${db.quotes.length} preventivi<br>Versione ${APP_VERSION} · © 2026 parisottotanara-dev<br><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a> · <a href="termini.html" style="color:var(--accent)">Termini e condizioni</a></p>
-    ${isBoss() && !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length ? `<div class="hint"><b>Hai già usato l'app su questo telefono?</b> Se l'avevi cancellata e rimessa, i dati si recuperano dal file di backup.
-      <button class="btn solid full" data-a="importJson">Ripristina i miei dati da un backup</button></div>` : ''}`
+      <button class="btn full" data-a="notifForm">🔔 Promemoria e pianificazione: impostazioni</button></div>`
   };
 }
 // home (i 6 blocchi) arriva con home.js, caricato per ultimo
@@ -736,8 +711,8 @@ function render() {
   if (typeof applyTheme === 'function') applyTheme();
   if (typeof welcomeCheck === 'function') welcomeCheck();
   permFix();
-  // Preventivi, Bolle e Riepilogo si aprono da Inizio: in basso resta acceso Inizio
-  const tabOn = S.tab === 'riepilogo' || (S.tab === 'lavori' && ['preventivi', 'bolle'].includes(S.lavMode)) ? 'home' : S.tab;
+  // Preventivi, Bolle, Riepilogo e Account si aprono da Inizio: in basso resta acceso Inizio
+  const tabOn = ['riepilogo', 'account'].includes(S.tab) || (S.tab === 'lavori' && ['preventivi', 'bolle'].includes(S.lavMode)) ? 'home' : S.tab;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.id === tabOn));
   let v;
   if (S.invId && typeof getInv === 'function' && !getInv(S.invId)) S.invId = null;
@@ -772,7 +747,8 @@ function render() {
     ? `<div class="hint" style="background:var(--red-soft)"><b style="color:var(--red)">I dati non vengono salvati.</b> Probabilmente stai usando una finestra privata di Safari. Apri il link in una finestra normale di Safari, poi Condividi → "Aggiungi alla schermata Home" e usa sempre l'icona.</div>` : '';
   const isMain = !S.page && !S.jobId && !S.quoteId && !S.recap && !S.bollaId && !S.invId && !S.manutId && !S.dicoId;
   $('#main').innerHTML = warn + moveBanner() + (typeof offBanner === 'function' ? offBanner() : '') + teamBanner() + (typeof trialBanner === 'function' ? trialBanner(isMain) : '') + timerBanner() + v.html;
-  $('#fab').hidden = !isMain || S.tab === 'riepilogo' || !fabAllowed();
+  $('#fab').hidden = !isMain || ['riepilogo', 'account'].includes(S.tab) || !fabAllowed();
+  if (typeof accHeader === 'function') accHeader(isMain && S.tab === 'home');
   if (typeof phHydrate === 'function') phHydrate();
 }
 /** Immagini e file tenuti a parte di una scheda (fattura, lavoro, bolla, dichiarazione) */

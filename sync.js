@@ -589,7 +589,7 @@ async function coAskStart(u) {
     const biz = (db.settings.biz && db.settings.biz.name) || '';
     el.innerHTML = `<div class="ask" role="alertdialog" aria-label="La tua impresa" style="max-height:calc(100vh - 48px);overflow-y:auto">
       <div class="ask-icon q">🏗️</div><h2>Benvenuto${u.displayName ? ', ' + esc(u.displayName.split(' ')[0]) : ''}!</h2>
-      <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Riepilogo → Squadra e permessi.</p>
+      <p><b>Sei il titolare?</b> Crea la tua impresa: poi inviti la tua squadra da Account (il cerchio in alto a destra) → La squadra.</p>
       <label style="text-align:left">Nome dell'impresa<input data-n value="${esc(biz)}" placeholder="Es. Rossi Impianti srl"></label>
       ${own ? `<p class="small">🔑 Sei il proprietario dell'app: <b>a te il codice non serve</b>.</p>` : `<label style="text-align:left">Codice di attivazione (la tua chiave)<input data-k value="${esc(coActSaved())}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Te lo dà chi ti ha dato l'app"></label><p class="small muted" style="text-align:left;margin:-6px 0 12px">Il pagamento riguarda questa chiave: dà il diritto di usare l'app per il tempo scritto nel contratto. Vale per una sola impresa: non darla ad altri.</p>`}
       <button type="button" class="btn solid full" data-new>Crea l'impresa (sono il titolare)</button>
@@ -1259,7 +1259,7 @@ async function coUninvite(mid) {
 /** Nella pagina della persona (titolare): accesso con l'account e invito */
 function coMemberCard(m) {
   if (!syncConfigured() || m.role === BOSS) return '';
-  if (!syncOn()) return `<div class="card"><h3>Accesso dal suo telefono</h3><div class="small muted">Per invitare ${esc(m.name)} entra prima con il tuo account: Riepilogo → Account dell'impresa.</div></div>`;
+  if (!syncOn()) return `<div class="card"><h3>Accesso dal suo telefono</h3><div class="small muted">Per invitare ${esc(m.name)} entra prima con il tuo account: Inizio → cerchio in alto a destra.</div></div>`;
   if (!SY.st.owner) return '';
   const j = SY.joined.get(m.id), inv = SY.invites.get(m.id);
   const hm = t => new Date(t).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1273,11 +1273,13 @@ function coMemberCard(m) {
     ${inv && inv.exp > Date.now() ? `<button class="btn full" data-a="coUninvite" data-id="${esc(m.id)}" style="margin-top:8px">Ritira l'invito</button>` : ''}`;
   return `<div class="card"><h3>Accesso dal suo telefono</h3>${st}${btns}</div>`;
 }
-/* ---------- Stato mostrato in Riepilogo ---------- */
+/* ---------- Stato mostrato in Account ---------- */
 function syStatus(s) {
   SY.status = s;
   const box = document.getElementById('syncBox');
   if (box) box.innerHTML = syncBoxInner();
+  const chip = document.getElementById('syncChip');
+  if (chip && typeof accChipInner === 'function') chip.innerHTML = accChipInner();
 }
 function syStatusText() {
   const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

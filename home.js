@@ -1,7 +1,7 @@
 /* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 /* ================= Inizio: i 6 blocchi =================
    Prima pagina dell'app: un blocco per ogni parte, con scritto quanto c'è da fare.
-   Ognuno vede solo i blocchi permessi dal suo ruolo. Il Riepilogo (o Profilo) è sotto i blocchi. */
+   Ognuno vede solo i blocchi permessi dal suo ruolo. Il Riepilogo (solo per chi vede i conti) è sotto i blocchi; l'Account (account.js) è il cerchio in alto a destra. */
 const homeN = (n, one, many, none) => n ? `${n} ${n === 1 ? one : many}` : none;
 /** Avvisi che si leggono in Agenda (promemoria, pianificazione, manutenzioni, depositi in Comune) */
 function homeAlerts() {
@@ -32,7 +32,7 @@ function viewHome() {
       const n = b.badge ? b.badge() : '';
       return `<button data-a="homeOpen" data-id="${i}" style="background:${b.color}"><svg viewBox="0 0 24 24">${b.icon}</svg>${n ? `<em>${n}</em>` : ''}<span><b>${b.name}</b>${esc(b.sub())}</span></button>`;
     }).join('')}</div>
-    <button class="hb-r" data-a="tab" data-id="riepilogo"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></svg><span>${isBoss() ? 'Riepilogo e squadra' : can('conti') ? 'Riepilogo' : 'Profilo'}</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>${installHint()}`
+    ${isBoss() || can('conti') ? `<button class="hb-r" data-a="tab" data-id="riepilogo"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></svg><span>Riepilogo</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}${installHint()}`
   };
 }
 VIEWS.home = viewHome;

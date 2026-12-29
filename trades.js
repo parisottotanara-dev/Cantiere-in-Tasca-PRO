@@ -98,14 +98,14 @@ function applyTheme(force) {
 }
 applyTheme(true);
 
-/* ---------- Scelta del mestiere (benvenuto e Riepilogo) ---------- */
+/* ---------- Scelta del mestiere (benvenuto e Account) ---------- */
 const tradeGrid = sel => `<div class="trades">${TRADES.map(t => `<button type="button" class="trade${t.id === sel ? ' on' : ''}" data-trade="${t.id}" style="--tc:${t.color}">
   <span class="ti">${t.icon}</span><span class="tn">${esc(t.name)}</span></button>`).join('')}</div>`;
 function setTrade(id) {
   if (!TRADES.some(t => t.id === id)) return;
   db.settings.trade = id; applyTheme(); save();
 }
-/** Cambio del mestiere dal Riepilogo */
+/** Cambio del mestiere da Account */
 function tradePicker() {
   const el = document.createElement('div');
   el.className = 'sheet-wrap';

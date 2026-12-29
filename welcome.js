@@ -91,7 +91,7 @@ function welcomeCheck() {
 /* ---------- Avvisi in cima alle pagine ---------- */
 function trialBanner(isMain) {
   if (licOut()) return ''; // l'avviso è in offBanner()
-  if (isLocked()) return `<div class="hint lockbar"><b>La prova gratuita è finita.</b> Puoi vedere i tuoi dati e salvarne una copia (Riepilogo → Salva backup).
+  if (isLocked()) return `<div class="hint lockbar"><b>La prova gratuita è finita.</b> Puoi vedere i tuoi dati e salvarne una copia (Account → Backup e dati).
     Per continuare a lavorare crea un account gratuito: tutti i dati di questo dispositivo vengono portati nell'account.
     <button class="btn solid full" data-a="trialSignup">Crea un account o accedi</button></div>`;
   if (!trialActive()) return '';
@@ -123,7 +123,7 @@ function signupChoice() {
   });
 }
 /* Azioni che si possono fare anche a prova finita: guardare, cercare, condividere, salvare copie, entrare nell'account */
-const READ_OK = /^(tab|homeOpen|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|hist\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
+const READ_OK = /^(tab|homeOpen|accOpen|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|hist\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
 /** Chiamata dal gestore dei tocchi: true = azione bloccata */
 function lockGuard(action) {
   if (!isLocked() || (READ_OK.test(action) && !(licOut() && /^(importJson|syRestorePre)$/.test(action)))) return false;

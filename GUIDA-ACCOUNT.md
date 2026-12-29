@@ -79,7 +79,7 @@ Una volta sola, dal computer:
 2. **Firestore Database → Dati → + Avvia raccolta** → ID raccolta `proprietari` → Avanti → ID documento: incolla
    l'UID → campo `nome` (string) = il tuo nome → Salva.
 3. **Regole**: incolla il nuovo `firestore.rules` → **Pubblica**.
-Da quel momento nell'app (Riepilogo o Profilo → **Imprese clienti e codici**) crei un codice per ogni cliente,
+Da quel momento nell'app (Account → **Imprese clienti**) crei un codice per ogni cliente,
 glielo mandi su WhatsApp con un link che lo scrive già da solo, e puoi sospendere o riattivare un'impresa.
 Quello che segue (codici dalla console) resta valido come riserva.
 

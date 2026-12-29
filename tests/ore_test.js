@@ -70,7 +70,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   // ---- chi vede cosa
   await as('amm'); await p.evaluate(() => A.tab('riepilogo')); await p.click('[data-a=hoursOpen]'); t = await main(); ok('amministrazione: vede tutti', /Luca/.test(t) && /Paolo/.test(t), t);
-  await as('op1'); await p.evaluate(() => A.tab('riepilogo')); ok('operaio: pulsante "Le mie ore"', /Le mie ore del mese/.test(await main())); await p.click('[data-a=hoursOpen]'); t = await main();
+  await as('op1'); await p.evaluate(() => A.tab('riepilogo')); ok('operaio: pulsante "Le mie ore"', /Le mie ore/.test(await main())); await p.click('[data-a=hoursWho]'); t = await main();
   ok('operaio: solo le sue', /Bagno Rossi/.test(t) && !/Paolo|Ivan|segreto|Senza nome/.test(t), t);
   await p.evaluate(() => A.hoursWho('op2')); t = await main(); ok('operaio: non apre quelle di un altro', !/segreto/.test(t) && await p.evaluate(() => hoursRows('2026-12').every(r => r.who === 'op1')), t);
   await as('capo'); await p.evaluate(() => A.hoursOpen()); t = await main(); ok('responsabile: solo le sue', /Nessuna ora/.test(t) && !/Luca/.test(t), t);

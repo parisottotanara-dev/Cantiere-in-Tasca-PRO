@@ -51,7 +51,7 @@ const res = []; const ok = (n, c, x) => { res.push(!!c); console.log(c ? 'OK ' :
   await open('Lavori'); ok('blocco Lavori', await title() === 'Lavori' && await p.evaluate(() => S.lavMode === 'lavori'));
   await open('Contabilità'); ok('blocco Contabilità', await title() === 'Contabilità'); await p.click('[data-a=moneyMode][data-id=fatt]'); ok('Fatture raggiungibili', await p.locator('#iq').count() === 1);
   await open('Materiali'); ok('blocco Materiali', await title() === 'Materiali');
-  await home(); await p.click('.hb-r'); ok('Riepilogo e squadra', await title() === 'Riepilogo' && await p.locator('[data-a=teamOpen]').count() === 1 && await p.locator('[data-a=hoursOpen], [data-a=trashOpen]').count() >= 1);
+  await home(); await p.click('.hb-r'); ok('Riepilogo: numeri e ore, senza squadra e impostazioni', await title() === 'Riepilogo' && await p.locator('[data-a=hoursOpen]').count() === 1 && await p.locator('#main [data-a=teamOpen], #main [data-a=trashOpen], #main [data-a=bizForm], #main [data-a=wipe]').count() === 0);
   ok('Riepilogo: in basso resta acceso Inizio', await p.locator('.tab.on').innerText() === 'Inizio');
   await home(); await p.click('#fab'); await p.waitForTimeout(150); ok('+ in Inizio: cosa vuoi creare', /Cosa vuoi creare/.test(await p.locator('.ask-wrap').innerText()));
   await p.evaluate(() => closeTopLayer());
@@ -59,7 +59,7 @@ const res = []; const ok = (n, c, x) => { res.push(!!c); console.log(c ? 'OK ' :
   const as = async id => { await p.evaluate(id => A.teamAs(id), id); await p.waitForTimeout(80); return (await tiles()).join('|'); };
   let t = await as('op1');
   ok('operaio: solo Agenda, Lavori e Materiali, e solo i suoi', /Agenda 1 lavoro oggi\|Lavori 1 da fare\|Materiali 1 da ordinare$/.test(t) && !/€/.test(t), t);
-  ok('operaio: Profilo', await p.locator('.hb-r').innerText() === 'Profilo');
+  ok('operaio: niente Riepilogo, solo Account', await p.locator('.hb-r').count() === 0 && await p.locator('#acc').isVisible());
   ok('operaio: blocco non permesso bloccato anche forzando', await p.evaluate(() => { const o = window.toast; window.toast = () => {}; const r = [2, 3, 4].every(i => permGuard('homeOpen', i)) && !permGuard('homeOpen', 1); window.toast = o; return r; }));
   t = await as('capo'); ok('responsabile: bolle sue, niente preventivi e contabilità', /Bolle 1 da firmare/.test(t) && !/Preventivi|Contabilità/.test(t), t);
   t = await as('amm'); ok('amministrazione: tutti i blocchi', t.split('|').length === 6 && /5\.700/.test(t), t);

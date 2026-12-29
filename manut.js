@@ -5,7 +5,7 @@
    - Nascono da un lavoro completato ("Da ripetere ogni…") o si aggiungono a mano.
    - db.manut = [{ id, client, phone, address, what, months, next, impianto, matricola, notes,
        active, contacted, jobIds, created }]
-   - Avviso in Agenda quando mancano meno di N giorni (Riepilogo, 30 di base).
+   - Avviso in Agenda quando mancano meno di N giorni (Account → Mestiere, 30 di base).
    - "Fissa appuntamento" crea il lavoro (j.manutId); quando quel lavoro è completato la
      scadenza passa da sola al giro successivo.
    ===================================================================== */
@@ -65,7 +65,7 @@ function viewManut() {
     ${!first.length && !rest.length && !off.length ? '<div class="list"><div class="empty">Nessuna manutenzione trovata.</div></div>' : ''}
     ${off.length ? (S.mnOff ? `<div class="sec">Non la vogliono più (${off.length})</div><div class="list">${off.map(mnItem).join('')}</div>`
       : `<button class="btn full" data-a="mnShowOff" style="margin-bottom:14px">Mostra quelle che non vogliono più (${off.length})</button>`) : ''}
-    <p class="muted small" style="margin:0 4px">Avviso in Agenda ${mnLead()} giorni prima della scadenza (si cambia in Riepilogo).</p>`;
+    <p class="muted small" style="margin:0 4px">Avviso in Agenda ${mnLead()} giorni prima della scadenza (si cambia in Account → Mestiere).</p>`;
 }
 
 /* ---------- Avviso in Agenda ---------- */
@@ -202,7 +202,7 @@ function mnWaDialog(m) {
   });
 }
 
-/* ---------- Riepilogo: anticipo dell'avviso ---------- */
+/* ---------- Account → Mestiere: anticipo dell'avviso ---------- */
 let mnTimer = null;
 const mnLeadCard = () => `<div class="sec">Manutenzioni periodiche</div>
   <div class="card"><label style="margin:0">Avviso in Agenda<select data-mnlead>${[15, 30, 60].map(n => opt(String(n), String(mnLead()), n + ' giorni prima della scadenza')).join('')}</select></label></div>`;

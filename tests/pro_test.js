@@ -41,10 +41,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('titolare: tutte le schede', await tabs() === 'home,agenda,lavori,soldi,materiali', await tabs());
   await click('.tab[data-id=agenda]');
   ok('titolare: vede i 3 lavori di oggi', ['Bagno Rossi', 'Caldaia Bianchi', 'Cantiere Verdi'].every(async x => true) && (await main()).includes('Caldaia Bianchi') && (await main()).includes('Bagno Rossi'));
-  await click('.tab[data-id=home]'); await click('.hb-r');
-  ok('titolare: scheda Squadra e permessi', await p.locator('[data-a=teamOpen]').count() === 1);
-  ok('squadra in cima al riepilogo, con la gerarchia', await p.evaluate(() => { const c = document.querySelector('#main .team-card'); return !!c && c === document.querySelector('#main').firstElementChild.closest('.team-card') && /Titolare.*Amministrazione.*Responsabile di cantiere.*Operaio/s.test(c.innerText); }));
-  await click('[data-a=teamOpen]');
+  await click('.tab[data-id=home]'); await click('#acc');
+  ok('titolare: Permessi in Account', await p.locator('.acc-t[data-a=teamOpen]').count() === 1);
+  ok('la squadra si vede subito, una persona per cerchio', await p.evaluate(() => [...document.querySelectorAll('.acc-ms [data-a=memberOpen] b')].map(x => x.textContent).join() === 'Giulia,Marco,Luca,Gianni'));
+  await click('.acc-t[data-a=teamOpen]');
   const tp = await main();
   ok('pagina squadra: 5 persone e 3 ruoli', ['Giulia Ufficio', 'Marco Capo', 'Luca Operaio', 'Amministrazione', 'Responsabile di cantiere', 'Operaio'].every(x => tp.includes(x)), tp.slice(0, 200));
   await shot('1_squadra');
@@ -91,8 +91,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await click('.tab[data-id=materiali]');
   m = await main();
   ok('operaio: materiali solo dei suoi lavori, senza prezzi', m.includes('Tubo multistrato') && !m.includes('Valvola segreta') && !/€/.test(m));
-  await click('.tab[data-id=home]'); await click('.hb-r');
-  ok('operaio: Profilo al posto del Riepilogo', /cosa puoi fare/i.test(await main()) && await p.locator('.tab[data-id=riepilogo]').count() === 0 && !/Backup|Squadra e permessi|Cancella tutti/.test(await main()));
+  await click('.tab[data-id=home]'); await click('#acc');
+  ok('operaio: Account al posto del Riepilogo', /che cosa posso fare/i.test(await main()) && await p.locator('.tab[data-id=riepilogo]').count() === 0 && !/Backup|Squadra e permessi|Cancella tutti/.test(await main()));
   await shot('5_operaio_profilo');
   ok('operaio: niente backup forzando', await p.evaluate(() => { const o = window.toast; window.toast = () => {}; const r = permGuard('exportJson') && permGuard('wipe') && permGuard('teamOpen'); window.toast = o; return r; }));
 
@@ -135,7 +135,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('ufficio: movimenti e fatture', /Movimenti/.test(await main()) && /Fatture/.test(await main()));
   await click('.tab[data-id=home]'); await click('.hb-r');
   m = await main();
-  ok('ufficio: riepilogo con numeri ma senza impostazioni del titolare', /utile/i.test(m) && /cosa puoi fare/i.test(m) && !/Squadra e permessi|Cancella tutti i dati|Salva backup/.test(m));
+  ok('ufficio: riepilogo con numeri ma senza impostazioni del titolare', /utile/i.test(m) && !/Squadra e permessi|Cancella tutti i dati|Salva backup/.test(m));
   await shot('7_ufficio');
 
   // ---- ruolo personalizzato dal titolare: operai che vedono i prezzi

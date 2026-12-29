@@ -37,7 +37,7 @@ const H = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
   await old(S1); let n0 = (await log(S1)).length; await S1.evaluate(() => { A.delJob(db.jobs[0].id); }); await wait(300); await yes(S1);
   l = (await log(S1)).slice(n0); ok('eliminare un lavoro: una riga, con le schede collegate, e niente riga per la bolla scollegata', l.length === 1 && l[0][0] === 'del' && l[0][1] === 'jobs' && l[0][4] === 1, l);
   await S1.reload(); await wait(700); n0 = (await log(S1)).length; ok('chiudendo l\'app la cronologia resta, e riaprendola non nasce niente', n0 === 6, await log(S1));
-  await S1.click('.tab[data-id=home]'); await S1.click('.hb-r'); await S1.click('[data-a=histOpen]'); await wait(300); let t = await main(S1);
+  await S1.click('.tab[data-id=home]'); await S1.click('#acc'); await S1.click('[data-a=histOpen]'); await wait(300); let t = await main(S1);
   ok('pagina: chi, cosa e quando', /Titolare ha eliminato il lavoro Bagno Rossi/.test(t) && /insieme a 1 materiale/.test(t) && /Oggi/i.test(t) && /\d\d:\d\d/.test(t), t);
   await S1.locator('.hist', { hasText: 'ha eliminato il lavoro' }).click(); await wait(400); ok('dalla riga si va al cestino', await S1.evaluate(() => S.page === 'trash'));
   await S1.click('[data-a=trashBack]'); await wait(400); l = await log(S1); ok('recuperato dal cestino: è scritto', l[l.length - 1][0] === 'back' && l[l.length - 1][1] === 'jobs', l.slice(-2));
@@ -79,7 +79,7 @@ const H = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
   await G.evaluate(() => { A.togglePaid('j1'); }); await sync(G); await until(T, () => getJob('j1').paid === true);
   ok('le righe partite spariscono dai telefoni', await until(O, () => !(db.log || []).length) && await until(C, () => !(db.log || []).length) && await until(G, () => !(db.log || []).length), await Promise.all([G, C, O].map(log)));
 
-  await T.click('.tab[data-id=home]'); await T.click('.hb-r'); await T.click('[data-a=histOpen]'); await until(T, () => HIST.items && !HIST.busy); t = await main(T);
+  await T.click('.tab[data-id=home]'); await T.click('#acc'); await T.click('[data-a=histOpen]'); await until(T, () => HIST.items && !HIST.busy); t = await main(T);
   ok('TITOLARE: Marco ha eliminato la bolla', /Marco ha eliminato la bolla N\. 2026\/1 · Verdi/.test(t), t);
   ok('TITOLARE: Luca ha segnato ore e note', /Luca ha modificato il lavoro/.test(t) && /Ore di Luca 1 h 30/.test(t) && /Manca il sifone/.test(t), t);
   ok('TITOLARE: Giulia ha segnato il pagamento', /Giulia ha modificato il lavoro Bagno Verdi completo · Verdi Pagato no → sì/.test(t), t);

@@ -1,7 +1,7 @@
 /* Cantiere in Tasca PRO · © 2026 parisottotanara-dev · Tutti i diritti riservati: vietato copiarlo o riusarlo senza permesso scritto (vedi LICENSE). */
 'use strict';
 /* ================= Cronologia: chi ha fatto cosa =================
-   Il titolare vede le modifiche di tutti (Riepilogo → Cronologia delle modifiche, pagina S.page = 'hist').
+   Il titolare vede le modifiche di tutti (Account → Cronologia, pagina S.page = 'hist').
    - A ogni salvataggio histScan() confronta le schede con com'erano (HIST.map) e scrive in db.log le differenze fatte SU
      QUESTO telefono. Le modifiche arrivate dagli altri non contano: sync.js chiama histScan() prima di applicarle e
      histMark() dopo.
@@ -265,7 +265,6 @@ function viewHist() {
     ${HIST.more ? '<button class="btn full" data-a="histMore">Mostra le precedenti</button>' : ''}`
   };
 }
-const histBtn = () => isBoss() ? '<button class="btn full" data-a="histOpen" style="margin:0 0 14px">🕘 Cronologia delle modifiche</button>' : '';
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-histwho]') && isBoss()) { S.hw = e.target.value; histAgain(); } });
 /** Cambiato filtro: se tra le righe già scaricate c'è poco, ne cerca altre */
 function histAgain() { render(); if (HIST.more && (HIST.items || []).filter(histShow).length < 20) histLoad(true); }
