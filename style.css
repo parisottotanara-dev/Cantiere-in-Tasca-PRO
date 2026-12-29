@@ -304,6 +304,11 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 .ask{max-height:calc(100dvh - 48px);overflow-y:auto}
 .ask-icon.q{background:var(--accent-soft);color:var(--accent)}
 
+/* Scelta di più persone: sotto il menu solo chi è già scelto */
+.chips.pick{margin:-4px 0 14px}.chips.pick[hidden]{display:none}
+.chips.pick .chipbox:has(input:not(:checked)){display:none}
+.chips.pick .chipbox span::after{content:'✕';margin-left:8px;font-weight:500;opacity:.85}
+
 /* Account */
 #acc{margin-left:auto;flex:none;border-radius:50%;padding:3px}
 .av{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:#fff;font-weight:700;font-size:15px;line-height:1;flex:none}

@@ -2,7 +2,7 @@
 'use strict';
 /* ================= Utility ================= */
 // Versione dell'app: deve essere uguale al contenuto di version.txt (va aumentata a ogni aggiornamento)
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 const KEY = 'citpro.data.v1';
 /* ---------- Sicurezza ---------- */
 // l'app non si lascia aprire dentro la pagina di un altro sito (per non farti toccare pulsanti nascosti)
@@ -967,7 +967,7 @@ function jobForm(j, presetDate, fromQuote) {
       };
       if (f.quoteId) f.quoteId.addEventListener('change', fillFromQuote);
       if (fromQuote && f.quoteId) setTimeout(() => { f.quoteId.value = fromQuote; fillFromQuote(); f.dispatchEvent(new Event('change')); }, 0);
-      clientPicker(f, j);
+      clientPicker(f, j); pickMenu(f);
       initRemField(f, j);
       // Se scegli un cliente già noto, compila telefono e indirizzo
       f.client.addEventListener('change', () => {

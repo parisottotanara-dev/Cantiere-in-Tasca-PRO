@@ -228,6 +228,7 @@ function bollaForm(b, jobId) {
   b = b || { id: uid(), created: Date.now(), number: nextBollaNumber(), date: today(), start: '', end: '', tech: T0 ? T0.name : (B.name || ''), tipo: 'Riparazione',
     esito: 'Lavoro completato', lines: [], showAmount: false, amount: 0, pay: '', jobId: jobId || '', by: me().id, sigTech: T0 ? { ref: T0.id, name: T0.name, at: Date.now() } : null };
   if (!b.lines) b.lines = [];
+  const techs = techList();
   const jobs = myJobs().filter(x => x.status !== 'annullato').sort((a, c) => Math.abs(parseISO(a.date) - Date.now()) - Math.abs(parseISO(c.date) - Date.now())).slice(0, 60);
   if (b.jobId && !jobs.find(x => x.id === b.jobId) && getJob(b.jobId)) jobs.unshift(getJob(b.jobId));
   const body = `
@@ -239,7 +240,8 @@ function bollaForm(b, jobId) {
     <div class="row"><label>Ora inizio<input type="time" name="start" value="${esc(b.start)}"></label>
       <label>Ora fine<input type="time" name="end" value="${esc(b.end)}"></label></div>
     <div class="totbox"><span>Durata</span><span id="bDur">${bollaMin(b) ? fmtMin(bollaMin(b)) : '—'}</span></div>
-    <label>Tecnico<input name="tech" list="dlTech" placeholder="Nome di chi ha eseguito il lavoro" value="${esc(b.tech)}"></label>${datalist('dlTech', techSigs().map(t => t.name))}
+    ${techs.length > 1 ? `<label>Tecnico<select data-pick="bTechs"></select></label><div class="chips pick" id="bTechs">${techs.map((n, i) => `<label class="chipbox"><input type="checkbox" data-tech="${i}"><span>${esc(n)}</span></label>`).join('')}</div>` : ''}
+    <label id="bTechTxt">${techs.length > 1 ? 'Nome sulla bolla' : 'Tecnico'}<input name="tech" list="dlTech" placeholder="Nome di chi ha eseguito il lavoro" value="${esc(b.tech)}"></label>${datalist('dlTech', techs)}
     <p class="muted small" id="bTechSig" style="margin:-6px 0 12px"></p>
     <label class="ac-wrap">Cliente<input name="client" placeholder="Nome e cognome / ditta" value="${esc(b.client)}"></label>
     <div class="row"><label>Telefono<input name="phone" type="tel" value="${esc(b.phone)}"></label>
@@ -266,7 +268,7 @@ function bollaForm(b, jobId) {
       const n = document.querySelectorAll('#bLines .qline').length, lines = [];
       for (let i = 0; i < n; i++) lines.push({ desc: (d['bd_' + i] || '').trim(), qty: Math.abs(num(d['bq_' + i])) || 1, unit: d['bu_' + i] || 'pz' });
       Object.assign(b, {
-        jobId: d.jobId, number: d.number.trim(), date: d.date || b.date || today(), from: getJob(d.jobId) && isMulti(getJob(d.jobId)) ? (d.from || '') : '', start: d.start, end: d.end, tech: d.tech.trim(),
+        jobId: d.jobId, number: d.number.trim(), date: d.date || b.date || today(), from: getJob(d.jobId) && isMulti(getJob(d.jobId)) ? (d.from || '') : '', start: d.start, end: d.end, tech: techSplit(d.tech).join(', '),
         client: d.client.trim(), phone: d.phone.trim(), email: d.email.trim(), address: d.address.trim(), tipo: d.tipo,
         richiesta: d.richiesta.trim(), eseguiti: d.eseguiti.trim(), lines, esito: d.esito, notes: d.notes.trim(),
         showAmount: !!d.showAmount, amount: Math.abs(num(d.amount)), pay: d.pay
@@ -294,13 +296,32 @@ function bollaForm(b, jobId) {
       const dupW = () => { const d = db.bolle.find(x => x !== b && x.number === f.number.value.trim()); f.querySelector('#bDupW').textContent = d ? 'Numero già usato da un\'altra bolla' : ''; };
       f.number.addEventListener('input', dupW); dupW();
       // tecnico: se ha una firma predefinita la usa da sola
-      const techInfo = () => { const s = b.sigTech; f.querySelector('#bTechSig').textContent = s && s.ref ? '✓ Firma predefinita di ' + s.name + ' inserita' : techSigs().length ? 'Firma del tecnico: dalla pagina della bolla' : ''; };
-      f.tech.addEventListener('change', () => {
-        const t = techSigs().find(x => x.name.trim().toLowerCase() === f.tech.value.trim().toLowerCase());
-        if (t) b.sigTech = { ref: t.id, name: t.name, at: Date.now() }; else if (b.sigTech && b.sigTech.ref) b.sigTech = null;
+      const techInfo = () => { const s = b.sigTech; f.querySelector('#bTechSig').textContent = s && !s.ref && s.name && !techSplit(f.tech.value).some(n => techSplit(s.name).some(x => techSame(x, n))) ? 'Attenzione: la firma già fatta è di ' + s.name + '. Se serve rifalla dalla pagina della bolla.' : s && s.ref ? '✓ Firma predefinita di ' + s.name + ' inserita' : techSigs().length ? 'Firma del tecnico: dalla pagina della bolla' : ''; };
+      const techSig = () => {
+        const L = techSplit(f.tech.value), t = techSigs().find(x => techSame(x.name, f.tech.value)) || L.map(n => techSigs().find(x => techSame(x.name, n))).find(Boolean);
+        if (b.sigTech && !b.sigTech.ref) { techInfo(); return; } // firmata a mano: non si tocca
+        b.sigTech = t ? { ref: t.id, name: t.name, at: Date.now() } : null;
         techInfo();
-      });
-      techInfo();
+      };
+      // i nomi da toccare e il campo scritto dicono sempre la stessa cosa
+      const boxes = [...f.querySelectorAll('[data-tech]')];
+      const techShow = () => { const L = techSplit(f.tech.value); boxes.forEach(x => { x.checked = L.some(n => techSame(n, techs[+x.dataset.tech])); }); const bx = f.querySelector('#bTechs'); if (bx && bx.pickDraw) bx.pickDraw();
+        // il campo da scrivere si vede solo se c'è un nome che non è nel menu (o se lo si chiede)
+        if (boxes.length) f.querySelector('#bTechTxt').hidden = !scrivi && L.every(n => techs.some(t => techSame(t, n))); };
+      let scrivi = false;
+      let proposto = isNew; // il nome messo dall'app: il primo tocco lo sostituisce, invece di aggiungersi
+      const techSet = L => { f.tech.value = L.join(', '); techShow(); techSig(); };
+      boxes.forEach(x => x.addEventListener('change', () => {
+        const n = techs[+x.dataset.tech], L = proposto && x.checked ? [] : techSplit(f.tech.value).filter(y => !techSame(y, n));
+        proposto = false; techSet(x.checked ? L.concat(n) : L);
+      }));
+      f.tech.addEventListener('input', () => { proposto = false; techShow(); });
+      f.tech.addEventListener('change', techSig);
+      // nuova bolla da un lavoro: i tecnici sono quelli assegnati (se c'è una firma automatica resta quella)
+      const techJob = j => { if (!isNew || !(proposto || dalLavoro) || techSigs().length) return; const L = jobTechs(j); if (L.length) { techSet(L); proposto = false; dalLavoro = true; } };
+      let dalLavoro = false; boxes.forEach(x => x.addEventListener('change', () => { dalLavoro = false; })); f.tech.addEventListener('input', () => { dalLavoro = false; });
+      pickMenu(f, [['altro', 'Altro nome (da scrivere)…']], () => { scrivi = true; f.tech.value = proposto ? '' : f.tech.value ? f.tech.value + ', ' : ''; proposto = false; techShow(); techSig(); f.tech.focus(); });
+      techShow(); techInfo();
       const box = f.querySelector('#bLines');
       const dur = () => setTimeout(() => { const el = $('#bDur'); if (el) { const m = bollaMin({ start: f.start.value, end: f.end.value }); el.textContent = m ? fmtMin(m) : '—'; } }, 0);
       f.start.addEventListener('change', dur); f.end.addEventListener('change', dur); f.start.addEventListener('input', dur); f.end.addEventListener('input', dur);
@@ -318,9 +339,9 @@ function bollaForm(b, jobId) {
       });
       // scegliendo il lavoro, la bolla si compila con i suoi dati
       const per = () => { const j = getJob(f.jobId.value), m = !!(j && isMulti(j)); f.querySelectorAll('.b-per').forEach(x => x.hidden = !m); f.querySelector('.b-dl').textContent = m ? 'al' : 'Data'; };
-      f.jobId.addEventListener('change', () => { const j = getJob(f.jobId.value); if (j) { fillFromJob(f, j, b); dur(); } per(); });
+      f.jobId.addEventListener('change', () => { const j = getJob(f.jobId.value); if (j) { fillFromJob(f, j, b); techJob(j); dur(); } per(); });
       per();
-      if (isNew && jobId) { fillFromJob(f, getJob(jobId), b); dur(); setTimeout(() => f.dispatchEvent(new Event('change')), 0); } // dati subito visibili, salvataggio appena pronto
+      if (isNew && jobId) { fillFromJob(f, getJob(jobId), b); techJob(getJob(jobId)); dur(); setTimeout(() => f.dispatchEvent(new Event('change')), 0); } // dati subito visibili, salvataggio appena pronto
     }
   });
 }
@@ -491,6 +512,7 @@ Object.assign(A, {
       client: b.client, phone: b.phone, address: b.address, date: b.date, time: b.start || '',
       status: b.esito === 'Lavoro completato' ? 'completato' : 'programmato', minutes: mins, amount: num(b.amount),
       paid: !!b.pay, paidDate: b.pay ? b.date : '', payMethod: b.pay || '', notes: [b.eseguiti, b.notes].filter(Boolean).join('\n\n'), reminders: [] };
+    j.by = me().id; j.crew = activeMembers().filter(m => techSplit(b.tech).some(n => techSame(n, techName(m)))).map(m => m.id); // i tecnici della bolla sono la squadra del lavoro
     db.jobs.push(j); b.jobId = j.id; save(); render(); toast('Lavoro creato in agenda');
   }
 });

@@ -113,7 +113,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await click('.ask [data-k=job]');
   ok('capo: nel modulo niente importo ma c\'è la squadra', await p.locator('.sheet-wrap [name=amount]').isHidden() && await p.locator('.sheet-wrap [name=boss]').isVisible());
   await p.fill('.sheet-wrap [name=title]', 'Sopralluogo Neri');
-  await p.click('.sheet-wrap label.chipbox:has([name=crew_op2])');
+  await p.selectOption('.sheet-wrap [data-pick=crewBox]', { label: 'Gianni Operaio' });
   await click('.sheet-wrap .sheet-head [data-x]');
   if (await p.locator('.ask-wrap [data-no]').count()) await click('.ask-wrap [data-no]');
   const nj = await p.evaluate(() => db.jobs.find(j => j.title === 'Sopralluogo Neri'));

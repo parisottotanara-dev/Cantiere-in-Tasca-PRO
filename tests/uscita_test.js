@@ -61,9 +61,15 @@ const abilita = async () => { const k = 'Usc' + run + Math.random().toString(36)
   await T.evaluate(() => { SY.fs.collectionGroup = () => ({ where: () => ({ get: () => Promise.reject({ code: 'failed-precondition' }) }) }); });
   await relogin();
   ok('senza ricerca generale: ritrova la sua impresa e i 3 lavori (niente "Crea l\'impresa")', await until(() => syncOn() && db.jobs.length === 3, 30000) && !(await T.locator('.ask [data-new]').count()), (T.last || '') + ' ' + await state());
+  // 3c) esce mentre un invio lento è ancora in corso: lo aspetta, senza dire che manca la rete
+  await T.evaluate(() => { window.attVera = window.syPushAtt; window.syPushAtt = async () => { await new Promise(r => setTimeout(r, 2000)); return attVera(); }; db.jobs.push({ id: 'u4', title: 'Lavoro quattro', date: today(), status: 'programmato' }); save(); syPush(); db.jobs.push({ id: 'u5', title: 'Lavoro cinque', date: today(), status: 'programmato' }); save(); syLogout(); });
+  await T.waitForSelector('.ask-wrap [data-ok]', { timeout: 20000 }); const avviso = await T.locator('.ask-wrap').last().innerText();
+  ok('uscita durante un invio lento: aspetta, niente falso "manca la rete"', /I dati restano al sicuro/.test(avviso) && !/ATTENZIONE/.test(avviso), avviso);
+  await T.evaluate(() => { window.syPushAtt = attVera; }); await T.locator('.ask-wrap').last().locator('[data-ok]').click(); await T.waitForTimeout(1500); await relogin();
+  ok('e rientrando ci sono tutti e 5', await until(() => syncOn() && db.jobs.length === 5, 30000), await state());
   // 4) chiude l'app e la riapre senza uscire
   await T.reload(); await T.waitForTimeout(3000);
-  ok('app riaperta: ancora 3 lavori', await until(() => syncOn() && db.jobs.length === 3, 20000), await state());
+  ok('app riaperta: ancora 5 lavori', await until(() => syncOn() && db.jobs.length === 5, 20000), await state());
   // 5) telefono nuovo (nessuna impresa ricordata) e ricerca generale che non funziona: avvisa, niente "Crea l'impresa"
   const c2 = await b.newContext({ ...devices['iPhone 13'] }); await c2.addInitScript(() => localStorage.setItem('citpro.emu', '1'));
   const N = await c2.newPage(); N.on('pageerror', e => errs.push('N: ' + e.message)); N.on('dialog', d => { N.last = d.message(); d.accept(); });

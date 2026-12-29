@@ -174,11 +174,49 @@ function teamBanner() {
 
 /* ---------- Campi "Squadra" nel modulo del lavoro ---------- */
 function crewField(j) {
-  const ms = activeMembers().filter(m => m.role !== BOSS || m.id === j.boss || (j.crew || []).includes(m.id));
-  if (!ms.length) return isBoss() ? '<p class="muted small" style="margin:-4px 0 12px">Per assegnare il lavoro a una squadra aggiungi le persone in Account → La squadra.</p>' : '';
+  const ms = activeMembers(); // v34: anche il titolare si può assegnare
+  if (!ms.some(m => m.role !== BOSS)) return isBoss() ? '<p class="muted small" style="margin:-4px 0 12px">Per assegnare il lavoro a una squadra aggiungi le persone in Account → La squadra.</p>' : '';
   const crew = j.crew || [];
   return `<div class="crew-f"><label>Responsabile del lavoro<select name="boss">${opt('', j.boss || '', '— Nessuno —')}${ms.map(m => opt(m.id, j.boss || '', `${m.name} · ${roleName(m.role)}`)).join('')}</select></label>
-    <div class="lbl">In squadra</div><div class="chips" style="margin-bottom:14px">${ms.map(m => `<label class="chipbox"><input type="checkbox" name="crew_${esc(m.id)}" ${crew.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div></div>`;
+    <label>In squadra<select data-pick="crewBox"></select></label><div class="chips pick" id="crewBox">${ms.map(m => `<label class="chipbox"><input type="checkbox" name="crew_${esc(m.id)}" ${crew.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('')}</div></div>`;
+}
+/** Menu a tendina per scegliere più persone (con 20 operai i nomi tutti in vista sono scomodi): nel menu chi manca, sotto chi è
+    già scelto (un tocco lo toglie). La scelta sta nelle caselle di "box"; more = [[valore, testo]] voci in più, gestite da chi chiama */
+function pickMenu(f, more = [], onMore) {
+  f.querySelectorAll('[data-pick]').forEach(sel => {
+    const box = f.querySelector('#' + sel.dataset.pick); if (!box) return;
+    const all = [...box.querySelectorAll('.chipbox')].map((l, i) => ({ i, x: l.querySelector('input'), n: l.innerText.trim() || l.textContent.trim() })).sort((a, b) => a.n.localeCompare(b.n, 'it'));
+    const draw = () => {
+      const free = all.filter(o => !o.x.checked);
+      sel.innerHTML = `<option value="">${free.length === all.length ? 'Scegli una persona…' : free.length ? 'Aggiungi un\'altra persona…' : 'Ci sono tutti'}</option>${free.map(o => `<option value="${o.i}">${esc(o.n)}</option>`).join('')}${more.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}`;
+      box.hidden = free.length === all.length;
+    };
+    sel.addEventListener('change', () => {
+      const v = sel.value, o = v !== '' && all.find(z => String(z.i) === v);
+      if (o) { o.x.checked = true; o.x.dispatchEvent(new Event('change', { bubbles: true })); } else if (v && onMore) onMore(v);
+      draw();
+    });
+    box.addEventListener('change', draw); box.pickDraw = draw; draw();
+  });
+}
+/** Il nome di una persona come tecnico. "Titolare" non è un nome: si usa quello dell'intestazione, se c'è */
+function techName(m) {
+  const B = biz(), n = m.role === BOSS && /^titolare$/i.test(String(m.name || '').trim()) ? [B.nome, B.cognome].filter(Boolean).join(' ') : m.name;
+  return String(n || '').replace(/\s*,\s*/g, ' ').trim();
+}
+const techSplit = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+const techSame = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Tecnici tra cui scegliere: la squadra attiva e chi ha una firma salvata */
+function techList() {
+  const out = [];
+  [...activeMembers().map(techName), ...techSigs().map(t => String(t.name || '').replace(/\s*,\s*/g, ' ').trim())].forEach(n => { if (n && !out.some(x => techSame(x, n))) out.push(n); });
+  return out;
+}
+/** Chi è assegnato a un lavoro: la squadra, altrimenti il responsabile */
+function jobTechs(j) {
+  if (!j) return [];
+  const ids = (j.crew || []).length ? j.crew : j.boss ? [j.boss] : [];
+  return ids.map(member).filter(Boolean).map(techName).filter(Boolean);
 }
 function crewApply(j, d) {
   if (!j.by) j.by = me().id;

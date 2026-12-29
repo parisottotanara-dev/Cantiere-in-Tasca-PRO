@@ -716,7 +716,10 @@ async function syLogout(silent) {
   let n = SY.user && syncOn() ? syChanges().length : 0;
   if (n && navigator.onLine !== false && !silent) { // prova a inviare le ultime modifiche prima di uscire
     toast('Invio delle ultime modifiche…');
-    await Promise.race([syPush(), new Promise(r => setTimeout(r, 8000))]);
+    // se un invio è già in corso syPush() non fa niente: prima si aspetta che finisca, altrimenti direbbe per sbaglio che manca la rete (v34)
+    const till = Date.now() + 8000, left = () => Math.max(0, till - Date.now());
+    while ((SY.busy || SY.waiting > 0) && left()) await new Promise(r => setTimeout(r, 100));
+    await Promise.race([syPush(), new Promise(r => setTimeout(r, left()))]);
     n = SY.user && syncOn() ? syChanges().length : 0;
   }
   if (SY.user && syncOn() && !silent && navigator.onLine !== false) await Promise.race([coLogPush(SY.st, true), new Promise(r => setTimeout(r, 5000))]).catch(() => {}); // anche le ultime righe della cronologia
