@@ -47,7 +47,7 @@ function viewAccount() {
     ${boss ? `<button class="link small" data-a="memberEdit" data-id="${esc(m.id)}">Modifica i miei dati</button>` : ''}</div>`;
   const old = on && SY.status === 'signedout';
   const link = (!on || old) && typeof syncCard === 'function' ? syncCard() : '';
-  const own = typeof SY !== 'undefined' && SY.appOwner && on ? accTile('admOpen', '', '🔑', 'Imprese clienti', 'Codici di attivazione') : '';
+  const own = typeof SY !== 'undefined' && SY.appOwner && on ? accTile('admOpen', '', '🔑', 'Imprese clienti', 'Codici di attivazione') + accTile('demoOpen', '', '👀', 'Dimostrazione', 'Da mostrare ai clienti') : '';
   const out = on && !old ? '<button class="btn danger full" data-a="syLogout" style="margin-bottom:14px">Esci dall\'account</button>' : '';
   if (boss) {
     const fine = on ? licEnd() : 0, vuota = !db.jobs.length && !db.materials.length && !db.moves.length && !db.quotes.length;

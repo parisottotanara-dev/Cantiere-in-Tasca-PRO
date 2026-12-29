@@ -40,6 +40,7 @@ function welcomeHTML() {
   if (W.step !== 'start' || !db.settings.trade) return `<div class="wel-in">
       <div class="wel-logo">🏗️</div><h1>Cantiere in Tasca PRO</h1>
       <p class="muted">Agenda, preventivi, bolle, fatture e conti per chi lavora nell'edilizia.</p>
+      <button type="button" class="btn full" data-w="demo" style="margin-top:18px">👀 Guarda un'azienda di esempio</button>
       <h2>Che lavoro fai?</h2>
       <p class="small muted" style="margin-top:-6px">L'app prende i colori e gli esempi del tuo mestiere. Puoi cambiarlo quando vuoi.</p>
       ${tradeGrid(db.settings.trade)}</div>`;
@@ -55,6 +56,7 @@ function welcomeHTML() {
       <button type="button" class="btn full big" data-w="trial">Prova gratis ${TRIAL_DAYS} giorni senza account</button>
       <p class="small muted" style="margin:6px 0 0">I dati restano su questo dispositivo. Quando crei l'account li ritrovi tutti.</p>`
     : `<h2>Pronto a iniziare</h2><button type="button" class="btn solid full big" data-w="trial">Inizia</button>`}
+    <button type="button" class="btn full" data-w="demo" style="margin-top:18px">👀 Guarda un'azienda di esempio</button>
     <button type="button" class="link small wel-bk" data-w="backup">Ho un file di backup da ripristinare</button><p class="small muted" style="margin:14px 0 0"><a href="privacy.html" style="color:var(--accent)">Informativa privacy</a> · <a href="termini.html" style="color:var(--accent)">Termini e condizioni</a></p></div>`;
 }
 function showWelcome() {
@@ -78,6 +80,7 @@ function welcomeClick(e) {
   else if (w === 'google') syGoogle();
   else if (w === 'email') syEmailForm();
   else if (w === 'trial') { db.settings.trialStart = Date.now(); save(); hideWelcome(); render(); if (accountsOn()) toast(`Prova gratuita: ${TRIAL_DAYS} giorni`); }
+  else if (w === 'demo') demoOpen();
   else if (w === 'backup') $('#importFile').click();
   else if (w === 'nopass') { coClearPass(); W.step = null; showWelcome(); }
   else if (w === 'noinvite') { coClearInvite(); W.step = null; showWelcome(); }
@@ -123,7 +126,7 @@ function signupChoice() {
   });
 }
 /* Azioni che si possono fare anche a prova finita: guardare, cercare, condividere, salvare copie, entrare nell'account */
-const READ_OK = /^(tab|homeOpen|accOpen|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|hist\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm)$/;
+const READ_OK = /^(tab|homeOpen|accOpen|back|open\w*|cal(Prev|Next|Today)|pickDay|[mp](Prev|Next|Today)|period|\w*Mode|\w*Filter|filter|more\w*|searchMat|statSel|export\w*|share\w*|download\w*|pdfInv|xmlInv|zipInv|phone|map\w*|sy\w+|trial\w*|hist\w*|tradePick|phOpen|openManut|mnCall|mnWa|mnShowOff|dicoSchemaOpen|hideInstall|installApp|seen\w*|addToCal|calPendingAdd|importJson|notifForm|demoOpen)$/;
 /** Chiamata dal gestore dei tocchi: true = azione bloccata */
 function lockGuard(action) {
   if (!isLocked() || (READ_OK.test(action) && !(licOut() && /^(importJson|syRestorePre)$/.test(action)))) return false;

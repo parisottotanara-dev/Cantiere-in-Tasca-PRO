@@ -9,6 +9,8 @@
    Si carica prima di app.js: qui ci sono solo definizioni. */
 const DEMO = /^#demo\b/.test(location.hash);
 const DEMO_NAME = 'Azienda Prova S.R.L.';
+/** Si apre anche da un pulsante (benvenuto; Account del proprietario dell'app): il link perde #demo se si salva l'app sulla schermata Home */
+const demoOpen = () => { location.hash = '#demo'; };
 window.addEventListener('hashchange', () => { if (/^#demo\b/.test(location.hash) !== DEMO) location.reload(); });
 
 function demoData() {
@@ -186,6 +188,7 @@ async function demoPhotos() {
 function demoBanner() {
   return DEMO ? `<div class="trialbar"><span><b>Dimostrazione</b> · dati inventati</span><button class="link small" data-a="demoExit">Esci</button></div>` : '';
 }
+window.addEventListener('DOMContentLoaded', () => { A.demoOpen = demoOpen; });
 if (DEMO) window.addEventListener('DOMContentLoaded', () => {
   A.demoExit = () => location.replace(location.pathname);
   demoPhotos().then(() => { if (!document.querySelector('.sheet-wrap, .ask-wrap')) render(); }).catch(() => {});
