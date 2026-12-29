@@ -25,7 +25,14 @@ const leggi = async p => { const r = await fetch(FS + p, { headers: H }); return
   const h = await T.evaluate(async () => { team().members.push({ id: 'op1', name: 'Luca', role: 'operaio', active: true }); save(); await syPush(); const c = coCode(); await coDoc('invites/' + c).set({ mid: 'op1', name: 'Luca', role: 'operaio', lv: coLv(member('op1')), exp: firebase.firestore.Timestamp.fromMillis(Date.now() + 36e5) }); return '#invito=' + SY.st.cid + '.' + c; });
   const O = await phone('operaio', URL + h); await login(O, 'op'); ok('operaio entrato', await until(O, () => syncOn() && SY.waiting === 0 && !!getJob('j1')));
   let u; for (let i = 0; i < 60; i++) { u = await leggi('uso/' + k); if (u && u.persone && u.persone.integerValue === '2') break; await wait(250); }
-  ok('uso: 2 persone, titolare e giorno, nient\'altro', u && u.persone.integerValue === '2' && u.email.stringValue === `tit.${run}@prova.it` && Date.now() - new Date(u.ultimo.timestampValue) < 12e4 && Object.keys(u).sort().join() === 'email,persone,titolare,ultimo', u);
+  ok('uso: 2 persone, titolare e giorno, nient\'altro', u && u.persone.integerValue === '2' && u.email.stringValue === `tit.${run}@prova.it` && Date.now() - new Date(u.ultimo.timestampValue) < 12e4 && Object.keys(u).sort().join() === 'byte,email,foto,persone,titolare,ultimo' && u.foto.integerValue === '0', u);
+  const b0 = +u.byte.integerValue; ok('spazio: senza foto conta solo le schede', b0 > 0 && b0 < 50000, b0);
+  await T.evaluate(async () => { await idbSet('att:fotoprova1', 'data:image/jpeg;base64,' + 'A'.repeat(1500000)); getJob('j1').photos = [{ id: 'fotoprova1', tag: 'prima', note: '', pdf: true, at: Date.now() }]; save(); await syPush(); localStorage.removeItem('citpro.uso'); await syPush(); });
+  for (let i = 0; i < 60; i++) { u = await leggi('uso/' + k); if (u.foto.integerValue === '1') break; await wait(250); }
+  ok('spazio: una foto da 1,5 MB si aggiunge al totale', u.foto.integerValue === '1' && +u.byte.integerValue - b0 > 1500000 && +u.byte.integerValue - b0 < 1510000, u);
+  ok('la foto arriva all\'operaio, che non cambia lo spazio', await until(O, () => (getJob('j1').photos || []).length === 1 && SY.st.att.fotoprova1 === 1) && await O.evaluate(async () => { localStorage.removeItem('citpro.uso'); SY.usoNo = false; await syPush(); return true; }) && (await leggi('uso/' + k)).foto.integerValue === '1');
+  await T.evaluate(async () => { getJob('j1').photos = []; save(); await syDelAtt('fotoprova1'); await syPush(); localStorage.removeItem('citpro.uso'); await syPush(); });
+  for (let i = 0; i < 60; i++) { u = await leggi('uso/' + k); if (u.foto.integerValue === '0') break; await wait(250); } ok('foto tolta: lo spazio scende', u.foto.integerValue === '0' && +u.byte.integerValue < 60000, u);
 
   await chiave(20); ok('scade tra 20 giorni: avviso al titolare, subito', await until(T, () => /La chiave scade (il |l')/.test(document.querySelector('#main').innerText)));
   await until(O, () => !!SY.st.fine); ok('l\'operaio non lo vede', (await banner(O)) === ''); await nota(T, 'j1', 'due'); ok('si lavora ancora', await online('j1', 'due'));

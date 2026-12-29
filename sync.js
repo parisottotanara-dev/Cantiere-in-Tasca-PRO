@@ -1310,16 +1310,38 @@ function licBanner() {
   if (!SY.st.owner || now < f - LIC_WARN * 864e5) return '';
   return `<div class="hint lockbar"><b>${now > f ? 'La chiave è scaduta' : 'La chiave scade'} ${licIl('il', f)}.</b> ${now > f ? `Puoi lavorare fino ${licIl('al', licLast())}, poi i dati si potranno solo vedere. ` : ''}${chi}</div>`;
 }
-/** Una volta al giorno: "oggi l'impresa ha usato l'app" e, dal titolare, quante persone sono iscritte. Nessun dato di lavoro */
+/** Spazio occupato online: schede, foto e allegati. Lo stima il telefono del titolare, che li ha tutti. Escono solo i totali */
+async function usoSpazio(st) {
+  const att = st.att || {}; let byte = 0, foto = 0, nuovi = 0;
+  for (const id of allAttIds()) {
+    if (!att[id]) continue;
+    if (!(att[id] > 1)) { // mai misurata (1 = c'è): si legge una volta sola, poi resta la misura
+      let d = null; try { d = await idbGet('att:' + id); } catch (e) {}
+      if (SY.st !== st) return null;
+      if (d && att[id]) { att[id] = Math.max(2, d.length); nuovi++; }
+    }
+    if (att[id]) { byte += att[id]; foto++; }
+  }
+  if (nuovi) sySaveState();
+  for (const j of SY.base.values()) byte += j.length + 300;
+  return { byte, foto };
+}
+/** Una volta al giorno: "oggi l'impresa ha usato l'app" e, dal titolare, quante persone sono iscritte e quanto spazio occupano. Nessun dato di lavoro */
 const USO_KEY = 'citpro.uso';
 async function usoPush(st) {
-  if (SY.usoNo) return;
-  const n = st.owner ? [...SY.joined.values()].filter(x => x.d.active !== false).length : 0, k = [st.cid, st.uid, today(), n].join('|');
+  if (SY.usoNo || SY.usoBusy) return;
+  const n = st.owner ? [...SY.joined.values()].filter(x => x.d.active !== false).length : 0, tutte = n && allAttIds().every(id => (st.att || {})[id]) ? 1 : 0, k = [st.cid, st.uid, today(), n, tutte].join('|'); // foto ancora in arrivo: si rimanda quando ci sono tutte
   try { if (localStorage.getItem(USO_KEY) === k) return; } catch (e) {}
-  const d = { ultimo: firebase.firestore.FieldValue.serverTimestamp() };
-  if (n) Object.assign(d, { persone: n, titolare: (st.name || '').slice(0, 200), email: st.email || '' });
-  try { await coTimeout(SY.fs.doc('uso/' + st.cid).set(d, { merge: true })); try { localStorage.setItem(USO_KEY, k); } catch (e) {} }
-  catch (e) { if (/permission/.test((e && e.code) || '')) SY.usoNo = true; } // regole del database di prima della v30: si riprova alla prossima apertura
+  const d = { ultimo: firebase.firestore.FieldValue.serverTimestamp() }, manda = x => coTimeout(SY.fs.doc('uso/' + st.cid).set(x, { merge: true })), no = e => /permission/.test((e && e.code) || '');
+  SY.usoBusy = true;
+  try {
+    if (n) Object.assign(d, { persone: n, titolare: (st.name || '').slice(0, 200), email: st.email || '' });
+    const sp = n ? await usoSpazio(st) : null; if (SY.st !== st) return;
+    try { await manda(sp ? { ...d, ...sp } : d); }
+    catch (e) { if (!sp || !no(e)) throw e; await manda(d); } // regole di prima della v31: senza lo spazio
+    try { localStorage.setItem(USO_KEY, k); } catch (e) {}
+  } catch (e) { if (no(e)) SY.usoNo = true; } // regole del database di prima della v30: si riprova alla prossima apertura
+  finally { SY.usoBusy = false; }
 }
 /* ---------- Proprietario dell'app: codici di attivazione per le imprese clienti ----------
    Chi è in proprietari/{uid} (lo crea il proprietario una volta dalla console) crea qui i codici

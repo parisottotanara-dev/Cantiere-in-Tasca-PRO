@@ -37,8 +37,9 @@ service cloud.firestore {
                                         Li può creare e sospendere anche dall'app chi è in proprietari/{uid}.
                                         Pacchetto (v30, facoltativi): tipo ('anno', 'una', 'gratis'), piano, persone, fine (scadenza della
                                         chiave annuale), assist (fine dell'assistenza). 16 giorni dopo "fine" non si scrive più: si legge soltanto
-       uso/{cid}                        quanto è usata un'impresa: { ultimo, persone, titolare, email }. Solo numeri e giorno, mai i lavori.
+       uso/{cid}                        quanto è usata un'impresa: { ultimo, persone, titolare, email, byte, foto }. Solo numeri e giorno, mai i lavori né le foto.
                                         Lo scrive l'app una volta al giorno; lo legge solo il proprietario dell'app
+       anagrafiche/{cid}                dati del cliente per contratto e fatture, scritti a mano nel sito di gestione: solo il proprietario dell'app
        pagamenti/{id}                   pagamenti ricevuti, segnati a mano: li vede e li scrive solo il proprietario dell'app
        passaggi/{code}                  cambio del titolare (account perso, impresa ceduta): lo crea SOLO il proprietario
                                         dell'app; chi apre il link diventa titolare. Vale una volta, 48 ore. Resta
@@ -279,17 +280,31 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Uso di un'impresa: chi lavora segna solo il giorno, il titolare anche quante persone sono iscritte
+    // Uso di un'impresa: chi lavora segna solo il giorno, il titolare anche quante persone sono iscritte e quanto spazio occupano (solo i totali)
     match /uso/{cid} {
       allow get, list: if appOwner();
       allow create, update: if active(cid) && request.resource.data.ultimo == request.time
-        && request.resource.data.keys().hasOnly(['ultimo', 'persone', 'titolare', 'email'])
+        && request.resource.data.keys().hasOnly(['ultimo', 'persone', 'titolare', 'email', 'byte', 'foto'])
         && ((resource == null && request.resource.data.keys().hasOnly(['ultimo']))
           || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimo']))
           || (isOwner(cid) && request.resource.data.persone is int && request.resource.data.persone >= 0
             && request.resource.data.titolare is string && request.resource.data.titolare.size() <= 200
+            && request.resource.data.get('byte', 0) is int && request.resource.data.get('byte', 0) >= 0
+            && request.resource.data.get('foto', 0) is int && request.resource.data.get('foto', 0) >= 0
             && request.resource.data.email == request.auth.token.get('email', '')));
       allow delete: if false;
+    }
+
+    // Dati dei clienti per contratto e fatture: li scrive e li vede solo il proprietario dell'app
+    match /anagrafiche/{cid} {
+      function testo(k, n) { return request.resource.data.get(k, '') is string && request.resource.data.get(k, '').size() <= n; }
+      allow read, delete: if appOwner();
+      allow create, update: if appOwner() && exists(abilPath(cid))
+        && request.resource.data.keys().hasOnly(['ragione', 'piva', 'cf', 'indirizzo', 'pec', 'sdi', 'tel', 'note', 'gb', 'ts'])
+        && testo('ragione', 200) && testo('piva', 20) && testo('cf', 20) && testo('indirizzo', 300)
+        && testo('pec', 200) && testo('sdi', 10) && testo('tel', 40) && testo('note', 1000)
+        && request.resource.data.get('gb', 1) is number && request.resource.data.get('gb', 1) > 0
+        && request.resource.data.ts == request.time;
     }
 
     // Pagamenti ricevuti, segnati a mano nel sito di gestione: solo il proprietario dell'app. Uno sbagliato si cancella e si rifà
